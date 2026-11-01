@@ -1,0 +1,1376 @@
+'use client'
+
+import Image from 'next/image'
+import { useRouter } from 'next/navigation'
+import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import {
+  blockUserAction,
+  createListingAction,
+  createOfferAction,
+  loginAction,
+  logoutAction,
+  manageListingAction,
+  reportListingAction,
+  signupAction,
+  startConversationAction,
+  submitReviewAction,
+  toggleFavoriteAction,
+  updateTransactionAction,
+  type ActionResult,
+} from './actions'
+
+export type ListingCard = {
+  id: string
+  title: string
+  slug: string
+  description: string
+  category: string
+  condition: string
+  location: string
+  price: number
+  status: string
+  images: Array<{ id: string; url: string; alt: string; width: number; height: number }>
+  suggestedLow: number
+  suggestedHigh: number
+  seller: {
+    id: string
+    displayName: string
+    username: string
+    location: string
+    rating: number
+    reviewCount: number
+  }
+  createdAt: string
+}
+
+export type AppUser = {
+  id: string
+  displayName: string
+  username: string
+  location: string
+}
+
+export type NotificationSummary = {
+  id: string
+  title: string
+  body: string
+  type: string
+  read: boolean
+  createdAt: string
+}
+
+export type TransactionSummary = {
+  id: string
+  status: string
+  price: number
+  fulfilment: string
+  listingTitle: string
+  createdAt: string
+}
+
+export type ConversationSummary = {
+  id: string
+  participant: string
+  listingTitle: string
+  lastMessageAt: string
+}
+
+type IconName =
+  | 'bell'
+  | 'chevron'
+  | 'close'
+  | 'filter'
+  | 'grid'
+  | 'heart'
+  | 'home'
+  | 'inbox'
+  | 'map'
+  | 'message'
+  | 'more'
+  | 'plus'
+  | 'search'
+  | 'send'
+  | 'share'
+  | 'shop'
+  | 'spark'
+  | 'user'
+
+function Icon({
+  name,
+  filled = false,
+  className = 'size-5',
+}: {
+  name: IconName
+  filled?: boolean
+  className?: string
+}) {
+  const path: Record<IconName, ReactNode> = {
+    bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />,
+    chevron: <path d="m9 18 6-6-6-6" />,
+    close: <path d="m6 6 12 12M18 6 6 18" />,
+    filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+    grid: (
+      <>
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <rect x="14" y="14" width="6" height="6" rx="1" />
+      </>
+    ),
+    heart: (
+      <path d="M20.8 8.6c0 5.5-8.8 10-8.8 10s-8.8-4.5-8.8-10A4.6 4.6 0 0 1 12 6.5a4.6 4.6 0 0 1 8.8 2.1Z" />
+    ),
+    home: <path d="m3 11 9-7 9 7M5.5 9.5V20h13V9.5M9.5 20v-6h5v6" />,
+    inbox: <path d="M4 5h16v13H4zM4 13h4l2 3h4l2-3h4" />,
+    map: <path d="M12 21s7-5.2 7-12a7 7 0 1 0-14 0c0 6.8 7 12 7 12Z" />,
+    message: (
+      <path d="M20 15a4 4 0 0 1-4 4H8l-5 2 1.7-5A7 7 0 0 1 4 13V8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4Z" />
+    ),
+    more: (
+      <>
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
+    search: (
+      <>
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 4 4" />
+      </>
+    ),
+    send: <path d="m3 11 18-8-7 18-3-7-8-3Zm8 3 4-4" />,
+    share: <path d="M15 5h4v4M13 11l6-6M19 13v6H5V5h6" />,
+    shop: <path d="M4 10h16l-1-5H5l-1 5Zm1 0v10h14V10M9 20v-5h6v5" />,
+    spark: <path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3Z" />,
+    user: (
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </>
+    ),
+  }
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill={filled ? 'currentColor' : 'none'}
+      viewBox="0 0 24 24"
+    >
+      <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
+        {path[name]}
+      </g>
+    </svg>
+  )
+}
+
+const categoryLabels: Record<string, string> = {
+  all: 'All categories',
+  fashion: 'Fashion',
+  home: 'Home',
+  tech: 'Tech',
+  sports: 'Sports',
+  books: 'Books',
+  collectibles: 'Collectibles',
+  kids: 'Kids',
+  other: 'Other',
+}
+const conditionLabels: Record<string, string> = {
+  all: 'Any condition',
+  new: 'New with tags',
+  'like-new': 'Like new',
+  good: 'Good',
+  fair: 'Fair',
+}
+
+function Sheet({
+  children,
+  title,
+  onClose,
+  wide = false,
+}: {
+  children: ReactNode
+  title: string
+  onClose: () => void
+  wide?: boolean
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0c1f19]/70 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      onMouseDown={onClose}
+    >
+      <section
+        aria-label={title}
+        aria-modal="true"
+        className={`relative max-h-[92svh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[#fffdf7] shadow-2xl sm:rounded-[1.75rem] ${wide ? 'sm:max-w-5xl' : 'sm:max-w-xl'}`}
+        onMouseDown={(event) => event.stopPropagation()}
+        role="dialog"
+      >
+        <button
+          className="absolute right-4 top-4 z-20 grid size-10 place-items-center rounded-full bg-[#f4efe5] text-[#18392f] transition hover:rotate-6"
+          onClick={onClose}
+          aria-label={`Close ${title}`}
+        >
+          <Icon name="close" />
+        </button>
+        {children}
+      </section>
+    </div>
+  )
+}
+
+function EmptyImage({ title }: { title: string }) {
+  return (
+    <div className="grid h-full w-full place-items-center bg-[#e9e1d5] text-sm font-semibold text-[#52705e]">
+      {title}
+    </div>
+  )
+}
+
+export default function MarketplaceApp({
+  listings,
+  currentUser,
+  favoriteIds,
+  notifications,
+  transactions,
+  conversations,
+}: {
+  listings: ListingCard[]
+  currentUser: AppUser | null
+  favoriteIds: string[]
+  notifications: NotificationSummary[]
+  transactions: TransactionSummary[]
+  conversations: ConversationSummary[]
+}) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [mode, setMode] = useState<'feed' | 'market'>('feed')
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [condition, setCondition] = useState('all')
+  const [maxPrice, setMaxPrice] = useState(500)
+  const [saved, setSaved] = useState(new Set(favoriteIds))
+  const [selected, setSelected] = useState<ListingCard | null>(null)
+  const [panel, setPanel] = useState<'auth' | 'sell' | 'account' | 'inbox' | null>(null)
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [toast, setToast] = useState('')
+  const [authResult, setAuthResult] = useState<ActionResult | null>(null)
+  const [suggestion, setSuggestion] = useState({ low: 45, high: 65 })
+  const [editing, setEditing] = useState<ListingCard | null>(null)
+
+  const filtered = useMemo(
+    () =>
+      listings.filter((listing) => {
+        const search = `${listing.title} ${listing.description} ${listing.location}`.toLowerCase()
+        return (
+          search.includes(query.toLowerCase()) &&
+          (category === 'all' || listing.category === category) &&
+          (condition === 'all' || listing.condition === condition) &&
+          listing.price <= maxPrice &&
+          listing.status === 'active'
+        )
+      }),
+    [listings, query, category, condition, maxPrice],
+  )
+
+  const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
+  const unreadCount = notifications.filter((item) => !item.read).length
+
+  function finish(result: ActionResult, close = false) {
+    setToast(result.message)
+    window.setTimeout(() => setToast(''), 3200)
+    if (result.ok) {
+      if (close) setPanel(null)
+      router.refresh()
+    }
+  }
+
+  function runAction(action: () => Promise<ActionResult>, close = false) {
+    startTransition(async () => finish(await action(), close))
+  }
+
+  function requireAccount(nextPanel?: 'sell' | 'inbox' | 'account') {
+    if (!currentUser) {
+      setAuthMode('login')
+      setPanel('auth')
+      return false
+    }
+    if (nextPanel) setPanel(nextPanel)
+    return true
+  }
+
+  function toggleSaved(listing: ListingCard) {
+    if (!requireAccount()) return
+    setSaved((current) => {
+      const next = new Set(current)
+      if (next.has(listing.id)) next.delete(listing.id)
+      else next.add(listing.id)
+      return next
+    })
+    runAction(() => toggleFavoriteAction(listing.id))
+  }
+
+  function updateSuggestion(categoryValue: string, conditionValue: string) {
+    const bases: Record<string, number> = {
+      fashion: 55,
+      home: 90,
+      tech: 140,
+      sports: 75,
+      books: 18,
+      collectibles: 110,
+      kids: 35,
+      other: 45,
+    }
+    const factors: Record<string, number> = { new: 1.25, 'like-new': 1, good: 0.78, fair: 0.52 }
+    const midpoint = (bases[categoryValue] ?? 55) * (factors[conditionValue] ?? 0.78)
+    setSuggestion({
+      low: Math.max(5, Math.round(midpoint * 0.82)),
+      high: Math.round(midpoint * 1.18),
+    })
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f5f1e8] text-[#18392f]">
+      <header className="sticky top-0 z-40 border-b border-[#18392f]/10 bg-[#f5f1e8]/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[4.75rem] max-w-[1600px] items-center gap-4 px-4 sm:px-7">
+          <button
+            className="flex items-center gap-2.5"
+            onClick={() => {
+              setMode('feed')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            aria-label="NextHand home"
+          >
+            <span className="grid size-9 place-items-center rounded-[0.65rem_0.65rem_0.65rem_0] bg-[#18392f] font-serif text-xl italic text-[#fffdf7]">
+              N
+            </span>
+            <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
+          </button>
+
+          <label className="mx-auto flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] px-3 text-[#52705e]">
+            <Icon name="search" className="size-4" />
+            <input
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#718078]"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search items, brands, locations"
+              aria-label="Search marketplace"
+            />
+            <span className="hidden rounded-md border border-[#18392f]/10 px-1.5 py-0.5 text-[10px] sm:block">
+              ⌘ K
+            </span>
+          </label>
+
+          <div className="hidden items-center gap-1 rounded-xl bg-[#e8e0d4] p-1 md:flex">
+            <button
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'feed' ? 'bg-[#fffdf7] shadow-sm' : 'text-[#52705e]'}`}
+              onClick={() => setMode('feed')}
+            >
+              <Icon name="spark" className="size-4" /> For you
+            </button>
+            <button
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'market' ? 'bg-[#fffdf7] shadow-sm' : 'text-[#52705e]'}`}
+              onClick={() => setMode('market')}
+            >
+              <Icon name="grid" className="size-4" /> Marketplace
+            </button>
+          </div>
+
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('account')}
+            aria-label="Notifications"
+          >
+            <Icon name="bell" className="size-[1.15rem]" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-[#d8704b] text-[9px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-[#fffdf7] transition hover:-translate-y-0.5 hover:bg-[#275345] sm:flex"
+            onClick={() => requireAccount('sell')}
+          >
+            <Icon name="plus" className="size-4" /> Sell
+          </button>
+          <button
+            className="grid size-10 place-items-center rounded-full bg-[#efb856] text-xs font-extrabold"
+            onClick={() => (currentUser ? setPanel('account') : setPanel('auth'))}
+            aria-label={currentUser ? 'Open account' : 'Sign in'}
+          >
+            {currentUser ? (
+              currentUser.displayName
+                .split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)
+            ) : (
+              <Icon name="user" className="size-4" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {mode === 'feed' ? (
+        <main className="bg-[#102e25]">
+          <div className="mx-auto h-[calc(100svh-4.75rem)] max-w-[1600px] snap-y snap-mandatory overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {filtered.length ? (
+              filtered.map((listing, index) => (
+                <article
+                  className="relative mx-auto h-[calc(100svh-4.75rem)] min-h-[38rem] w-full snap-start overflow-hidden md:max-w-5xl md:border-x md:border-white/10"
+                  key={listing.id}
+                >
+                  {listing.images[0] ? (
+                    <Image
+                      src={listing.images[0].url}
+                      alt={listing.images[0].alt}
+                      fill
+                      priority={index < 2}
+                      sizes="(max-width: 768px) 100vw, 1024px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <EmptyImage title={listing.title} />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-[#071612]/90" />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end gap-4 p-5 pb-8 sm:p-10">
+                    <div className="min-w-0 flex-1 text-white">
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="rounded-full bg-[#efb856] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#18392f]">
+                          {conditionLabels[listing.condition]}
+                        </span>
+                        <span className="text-xs text-white/70">
+                          {categoryLabels[listing.category]}
+                        </span>
+                      </div>
+                      <button className="text-left" onClick={() => setSelected(listing)}>
+                        <h1 className="font-serif text-4xl leading-[0.98] tracking-tight sm:text-6xl">
+                          {listing.title}
+                        </h1>
+                      </button>
+                      <p className="mt-3 line-clamp-2 max-w-2xl text-sm leading-relaxed text-white/75">
+                        {listing.description}
+                      </p>
+                      <div className="mt-5 flex flex-wrap items-center gap-3">
+                        <strong className="font-serif text-3xl font-normal">
+                          ${listing.price}
+                        </strong>
+                        <span className="h-5 w-px bg-white/25" />
+                        <span className="flex items-center gap-1.5 text-xs text-white/80">
+                          <Icon name="map" className="size-4" />
+                          {listing.location}
+                        </span>
+                      </div>
+                      <button
+                        className="mt-5 flex items-center gap-2 text-sm font-bold"
+                        onClick={() => setSelected(listing)}
+                      >
+                        <span className="grid size-8 place-items-center rounded-full bg-[#d8704b] text-xs">
+                          {listing.seller.displayName.slice(0, 1)}
+                        </span>
+                        @{listing.seller.username}
+                        <Icon name="chevron" className="size-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-col items-center gap-4 pb-1 text-white">
+                      <button
+                        className="flex flex-col items-center gap-1 text-[10px] font-bold"
+                        onClick={() => toggleSaved(listing)}
+                        aria-label="Save listing"
+                      >
+                        <span
+                          className={`grid size-12 place-items-center rounded-full backdrop-blur-md ${saved.has(listing.id) ? 'bg-[#d8704b]' : 'bg-black/30'}`}
+                        >
+                          <Icon name="heart" filled={saved.has(listing.id)} />
+                        </span>
+                        Save
+                      </button>
+                      <button
+                        className="flex flex-col items-center gap-1 text-[10px] font-bold"
+                        onClick={() => setSelected(listing)}
+                      >
+                        <span className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md">
+                          <Icon name="message" />
+                        </span>
+                        Offer
+                      </button>
+                      <button
+                        className="flex flex-col items-center gap-1 text-[10px] font-bold"
+                        onClick={() =>
+                          navigator.share?.({ title: listing.title, url: window.location.href })
+                        }
+                      >
+                        <span className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md">
+                          <Icon name="share" />
+                        </span>
+                        Share
+                      </button>
+                      <button
+                        className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md"
+                        onClick={() => setSelected(listing)}
+                        aria-label="More options"
+                      >
+                        <Icon name="more" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="absolute right-4 top-4 rounded-full bg-black/30 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur-md">
+                    {index + 1} / {filtered.length}
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="grid h-full place-items-center px-6 text-center text-white">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#efb856]">
+                    No matches yet
+                  </p>
+                  <h2 className="mt-3 font-serif text-4xl">Try widening your search.</h2>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+      ) : (
+        <main className="mx-auto max-w-[1600px] px-4 pb-28 pt-7 sm:px-7">
+          <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+                The marketplace
+              </p>
+              <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
+                More to discover, less to waste.
+              </h1>
+            </div>
+            <p className="text-xs font-semibold text-[#52705e]">{filtered.length} items nearby</p>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
+            <aside className="h-fit rounded-2xl border border-[#18392f]/10 bg-[#fffdf7] p-5 lg:sticky lg:top-24">
+              <div className="mb-5 flex items-center gap-2 text-sm font-bold">
+                <Icon name="filter" className="size-4" /> Filters
+              </div>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Category
+                <select
+                  className="mt-2 w-full rounded-lg bg-[#f4efe5] px-3 py-2.5 text-xs font-medium outline-none"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                >
+                  {Object.entries(categoryLabels).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Condition
+                <select
+                  className="mt-2 w-full rounded-lg bg-[#f4efe5] px-3 py-2.5 text-xs font-medium outline-none"
+                  value={condition}
+                  onChange={(event) => setCondition(event.target.value)}
+                >
+                  {Object.entries(conditionLabels).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Price up to <span className="float-right text-[#d8704b]">${maxPrice}</span>
+                <input
+                  aria-label="Maximum price"
+                  className="mt-4 w-full accent-[#d8704b]"
+                  type="range"
+                  min="25"
+                  max="500"
+                  step="25"
+                  value={maxPrice}
+                  onChange={(event) => setMaxPrice(Number(event.target.value))}
+                />
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Location
+                <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#f4efe5] px-3 py-2.5 font-medium text-[#52705e]">
+                  <Icon name="map" className="size-4" /> Within 25 miles
+                </div>
+              </label>
+              <button
+                className="w-full border-t border-[#18392f]/10 pt-4 text-left text-xs font-bold text-[#d8704b]"
+                onClick={() => {
+                  setCategory('all')
+                  setCondition('all')
+                  setMaxPrice(500)
+                  setQuery('')
+                }}
+              >
+                Clear all filters
+              </button>
+            </aside>
+
+            <section>
+              {filtered.length ? (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                  {filtered.map((listing) => (
+                    <article className="group min-w-0" key={listing.id}>
+                      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#e7decf]">
+                        <button
+                          className="absolute inset-0 z-10"
+                          onClick={() => setSelected(listing)}
+                          aria-label={`View ${listing.title}`}
+                        />
+                        {listing.images[0] ? (
+                          <Image
+                            src={listing.images[0].url}
+                            alt={listing.images[0].alt}
+                            fill
+                            sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 20vw"
+                            className="object-cover transition duration-500 group-hover:scale-[1.04]"
+                          />
+                        ) : (
+                          <EmptyImage title={listing.title} />
+                        )}
+                        <button
+                          className={`absolute right-2.5 top-2.5 z-20 grid size-9 place-items-center rounded-full bg-[#fffdf7]/90 backdrop-blur ${saved.has(listing.id) ? 'text-[#d8704b]' : ''}`}
+                          onClick={() => toggleSaved(listing)}
+                          aria-label="Save listing"
+                        >
+                          <Icon
+                            name="heart"
+                            className="size-[1.1rem]"
+                            filled={saved.has(listing.id)}
+                          />
+                        </button>
+                        <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#fffdf7]/90 px-2 py-1 text-[9px] font-bold text-[#52705e] backdrop-blur">
+                          {conditionLabels[listing.condition]}
+                        </span>
+                      </div>
+                      <button
+                        className="mt-3 block w-full text-left"
+                        onClick={() => setSelected(listing)}
+                      >
+                        <p className="truncate text-xs font-semibold">{listing.title}</p>
+                        <div className="mt-1 flex items-baseline justify-between gap-2">
+                          <strong className="font-serif text-xl font-normal">
+                            ${listing.price}
+                          </strong>
+                          <span className="truncate text-[10px] text-[#718078]">
+                            {listing.location.split(',')[0]}
+                          </span>
+                        </div>
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-[#18392f]/20 p-16 text-center">
+                  <h2 className="font-serif text-3xl">Nothing matches yet.</h2>
+                  <button
+                    className="mt-4 text-xs font-bold text-[#d8704b]"
+                    onClick={() => {
+                      setCategory('all')
+                      setCondition('all')
+                      setMaxPrice(500)
+                      setQuery('')
+                    }}
+                  >
+                    Reset filters
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        </main>
+      )}
+
+      <nav
+        className="fixed inset-x-3 bottom-3 z-40 grid h-[4.5rem] grid-cols-5 items-center rounded-2xl bg-[#18392f]/95 px-1 text-[#fffdf7]/60 shadow-2xl backdrop-blur-xl md:hidden"
+        aria-label="Mobile navigation"
+      >
+        <button
+          className={`flex flex-col items-center gap-1 text-[9px] ${mode === 'feed' ? 'text-[#efb856]' : ''}`}
+          onClick={() => setMode('feed')}
+        >
+          <Icon name="home" className="size-[1.15rem]" />
+          For you
+        </button>
+        <button
+          className={`flex flex-col items-center gap-1 text-[9px] ${mode === 'market' ? 'text-[#efb856]' : ''}`}
+          onClick={() => setMode('market')}
+        >
+          <Icon name="shop" className="size-[1.15rem]" />
+          Shop
+        </button>
+        <button
+          className="mx-auto -mt-8 grid size-14 place-items-center rounded-full border-4 border-[#f5f1e8] bg-[#d8704b] text-white"
+          onClick={() => requireAccount('sell')}
+          aria-label="Sell an item"
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          className="flex flex-col items-center gap-1 text-[9px]"
+          onClick={() => requireAccount('inbox')}
+        >
+          <Icon name="inbox" className="size-[1.15rem]" />
+          Inbox
+        </button>
+        <button
+          className="flex flex-col items-center gap-1 text-[9px]"
+          onClick={() => (currentUser ? setPanel('account') : setPanel('auth'))}
+        >
+          <Icon name="user" className="size-[1.15rem]" />
+          Me
+        </button>
+      </nav>
+
+      {selected && (
+        <Sheet title={selected.title} onClose={() => setSelected(null)} wide>
+          <div className="grid md:grid-cols-[1.08fr_0.92fr]">
+            <div className="relative min-h-[24rem] bg-[#e8e0d4] md:min-h-[42rem]">
+              {selected.images[0] ? (
+                <Image
+                  src={selected.images[0].url}
+                  alt={selected.images[0].alt}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 55vw"
+                  className="object-cover"
+                />
+              ) : (
+                <EmptyImage title={selected.title} />
+              )}
+              {selected.images.length > 1 && (
+                <span className="absolute bottom-4 left-4 rounded-full bg-black/50 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur">
+                  {selected.images.length} photos
+                </span>
+              )}
+            </div>
+            <div className="p-6 sm:p-9">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#d8704b]">
+                <span>{categoryLabels[selected.category]}</span>
+                <span>·</span>
+                <span>{conditionLabels[selected.condition]}</span>
+              </div>
+              <h2 className="mt-3 pr-10 font-serif text-4xl leading-none">{selected.title}</h2>
+              <p className="mt-4 font-serif text-3xl">${selected.price}</p>
+              <p className="mt-5 text-sm leading-7 text-[#52705e]">{selected.description}</p>
+              <div className="mt-6 flex items-center gap-3 border-y border-[#18392f]/10 py-4">
+                <span className="grid size-11 place-items-center rounded-full bg-[#efb856] text-sm font-extrabold">
+                  {selected.seller.displayName[0]}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold">{selected.seller.displayName}</p>
+                  <p className="text-[10px] text-[#718078]">
+                    @{selected.seller.username} · {selected.seller.location}
+                  </p>
+                </div>
+                <span className="text-xs font-bold">
+                  {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
+                </span>
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                <button
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
+                  onClick={() => requireAccount()}
+                >
+                  <Icon name="send" className="size-4" /> Make offer
+                </button>
+                <button
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#18392f]/15 text-xs font-bold"
+                  onClick={() => toggleSaved(selected)}
+                >
+                  <Icon name="heart" className="size-4" filled={saved.has(selected.id)} /> Save
+                </button>
+              </div>
+              <form
+                className="mt-5 rounded-xl bg-[#f4efe5] p-4"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!requireAccount()) return
+                  runAction(() => createOfferAction(new FormData(event.currentTarget)))
+                }}
+              >
+                <input type="hidden" name="listingId" value={selected.id} />
+                <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
+                  Your offer
+                </label>
+                <div className="mt-2 flex gap-2">
+                  <span className="grid h-11 place-items-center font-serif text-xl">$</span>
+                  <input
+                    className="min-w-0 flex-1 rounded-lg border border-[#18392f]/10 bg-white px-3 text-sm outline-none"
+                    name="amount"
+                    type="number"
+                    min="1"
+                    defaultValue={Math.round(selected.price * 0.88)}
+                  />
+                  <button
+                    disabled={isPending}
+                    className="rounded-lg bg-[#d8704b] px-4 text-xs font-bold text-white"
+                  >
+                    Send
+                  </button>
+                </div>
+              </form>
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!requireAccount()) return
+                  runAction(() => startConversationAction(new FormData(event.currentTarget)))
+                }}
+              >
+                <input type="hidden" name="listingId" value={selected.id} />
+                <input
+                  className="min-w-0 flex-1 rounded-xl border border-[#18392f]/10 px-3 py-3 text-xs outline-none"
+                  name="message"
+                  defaultValue={`Hi! Is the ${selected.title.toLowerCase()} still available?`}
+                />
+                <button
+                  className="grid size-11 place-items-center rounded-xl border border-[#18392f]/15"
+                  aria-label="Message seller"
+                >
+                  <Icon name="message" className="size-4" />
+                </button>
+              </form>
+              <details className="mt-5 text-xs text-[#718078]">
+                <summary className="cursor-pointer py-2 font-semibold">Safety & reporting</summary>
+                <form
+                  className="mt-2 grid gap-2 rounded-xl border border-[#18392f]/10 p-3"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (!requireAccount()) return
+                    runAction(() => reportListingAction(new FormData(event.currentTarget)))
+                  }}
+                >
+                  <input type="hidden" name="listingId" value={selected.id} />
+                  <select name="reason" className="rounded-lg bg-[#f4efe5] p-2">
+                    <option value="scam">Possible scam</option>
+                    <option value="counterfeit">Counterfeit item</option>
+                    <option value="prohibited">Prohibited item</option>
+                    <option value="spam">Spam</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <textarea
+                    name="details"
+                    className="rounded-lg border border-[#18392f]/10 p-2"
+                    placeholder="Optional details"
+                  />
+                  <button className="justify-self-start font-bold text-[#d8704b]">
+                    Submit report
+                  </button>
+                </form>
+                <form
+                  className="mt-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (!requireAccount()) return
+                    runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
+                  }}
+                >
+                  <input type="hidden" name="blockedUserId" value={selected.seller.id} />
+                  <button className="font-bold text-red-700">Block this seller</button>
+                </form>
+              </details>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'auth' && (
+        <Sheet title="Account" onClose={() => setPanel(null)}>
+          <div className="p-6 sm:p-10">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+              Your NextHand
+            </p>
+            <h2 className="mt-2 font-serif text-4xl">
+              {authMode === 'login' ? 'Welcome back.' : 'Join the good loop.'}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-[#52705e]">
+              {authMode === 'login'
+                ? 'Sign in to save, offer, message, and sell.'
+                : 'Create an account to start buying and selling safely.'}
+            </p>
+            <form
+              className="mt-7 grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                startTransition(async () => {
+                  const result = await (authMode === 'login'
+                    ? loginAction(data)
+                    : signupAction(data))
+                  setAuthResult(result)
+                  if (result.ok) {
+                    setPanel(null)
+                    router.refresh()
+                  }
+                })
+              }}
+            >
+              {authMode === 'signup' && (
+                <>
+                  <input
+                    className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
+                    name="displayName"
+                    placeholder="Full name"
+                  />
+                  <input
+                    className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
+                    name="username"
+                    placeholder="Username"
+                  />
+                </>
+              )}
+              <input
+                className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
+                name="email"
+                type="email"
+                placeholder="Email address"
+                defaultValue={authMode === 'login' ? 'maya@nexthand.demo' : ''}
+              />
+              <input
+                className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
+                name="password"
+                type="password"
+                placeholder="Password"
+                defaultValue={authMode === 'login' ? 'NextHand2026!' : ''}
+              />
+              {authResult && (
+                <p
+                  className={`rounded-lg px-3 py-2 text-xs ${authResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}
+                >
+                  {authResult.message}
+                </p>
+              )}
+              <button
+                disabled={isPending}
+                className="mt-2 min-h-12 rounded-xl bg-[#18392f] text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isPending ? 'One moment…' : authMode === 'login' ? 'Sign in' : 'Create account'}
+              </button>
+            </form>
+            <button
+              className="mt-5 w-full text-xs font-bold text-[#d8704b]"
+              onClick={() => {
+                setAuthMode(authMode === 'login' ? 'signup' : 'login')
+                setAuthResult(null)
+              }}
+            >
+              {authMode === 'login'
+                ? 'New here? Create an account'
+                : 'Already have an account? Sign in'}
+            </button>
+            {authMode === 'login' && (
+              <p className="mt-6 rounded-xl bg-[#f4efe5] p-3 text-[10px] leading-5 text-[#52705e]">
+                A demo account is prefilled so you can explore selling, favorites, offers, and
+                account tools immediately.
+              </p>
+            )}
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'sell' && (
+        <Sheet
+          title={editing ? 'Edit listing' : 'Create listing'}
+          onClose={() => {
+            setPanel(null)
+            setEditing(null)
+          }}
+          wide
+        >
+          <div className="grid md:grid-cols-[0.72fr_1.28fr]">
+            <div className="bg-[#18392f] p-7 text-white sm:p-10">
+              <span className="grid size-12 place-items-center rounded-xl bg-[#efb856] text-[#18392f]">
+                <Icon name="spark" />
+              </span>
+              <h2 className="mt-6 font-serif text-4xl leading-none">
+                {editing ? 'Keep it current.' : 'Give it a next chapter.'}
+              </h2>
+              <p className="mt-4 text-sm leading-7 text-white/65">
+                {editing
+                  ? 'Update the details buyers need to make a confident choice.'
+                  : 'Clear photos and honest details help good things find the right next owner.'}
+              </p>
+              <div className="mt-8 rounded-xl border border-white/15 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#efb856]">
+                  Smart price guide
+                </p>
+                <p className="mt-2 font-serif text-3xl">
+                  ${suggestion.low}–${suggestion.high}
+                </p>
+                <p className="mt-1 text-[10px] text-white/55">Based on category and condition</p>
+              </div>
+            </div>
+            <form
+              className="grid gap-4 p-6 sm:p-9"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = event.currentTarget
+                const data = new FormData(form)
+                startTransition(async () => {
+                  const result = editing
+                    ? await manageListingAction(data)
+                    : await createListingAction(data)
+                  finish(result, result.ok)
+                  if (result.ok) setEditing(null)
+                })
+              }}
+            >
+              {editing && (
+                <>
+                  <input type="hidden" name="listingId" value={editing.id} />
+                  <input type="hidden" name="intent" value="edit" />
+                </>
+              )}
+              <label className="grid gap-1.5 text-xs font-bold">
+                Title
+                <input
+                  name="title"
+                  defaultValue={editing?.title}
+                  className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm font-medium outline-none focus:border-[#d8704b]"
+                  placeholder="e.g. Vintage leather tote"
+                  required
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Category
+                  <select
+                    name="category"
+                    defaultValue={editing?.category ?? 'fashion'}
+                    onChange={(event) =>
+                      updateSuggestion(
+                        event.target.value,
+                        String(new FormData(event.currentTarget.form!).get('condition') ?? 'good'),
+                      )
+                    }
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                  >
+                    {Object.entries(categoryLabels)
+                      .filter(([value]) => value !== 'all')
+                      .map(([value, label]) => (
+                        <option value={value} key={value}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Condition
+                  <select
+                    name="condition"
+                    defaultValue={editing?.condition ?? 'good'}
+                    onChange={(event) =>
+                      updateSuggestion(
+                        String(
+                          new FormData(event.currentTarget.form!).get('category') ?? 'fashion',
+                        ),
+                        event.target.value,
+                      )
+                    }
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                  >
+                    {Object.entries(conditionLabels)
+                      .filter(([value]) => value !== 'all')
+                      .map(([value, label]) => (
+                        <option value={value} key={value}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Price ($)
+                  <input
+                    name="price"
+                    defaultValue={editing?.price}
+                    type="number"
+                    min="1"
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                    required
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Location
+                  <input
+                    name="location"
+                    defaultValue={editing?.location ?? currentUser?.location}
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                    placeholder="City, state"
+                    required={!editing}
+                  />
+                </label>
+              </div>
+              <label className="grid gap-1.5 text-xs font-bold">
+                Description
+                <textarea
+                  name="description"
+                  defaultValue={editing?.description}
+                  rows={5}
+                  className="rounded-xl border border-[#18392f]/12 p-3 text-sm leading-6 outline-none"
+                  placeholder="Describe the item, fit, flaws, and what is included…"
+                  required
+                />
+              </label>
+              {!editing && (
+                <label className="grid min-h-28 place-items-center rounded-xl border border-dashed border-[#18392f]/25 bg-[#f4efe5] p-4 text-center text-xs font-bold">
+                  Add up to 8 photos
+                  <input
+                    className="mt-2 block max-w-full text-[10px] font-normal"
+                    name="images"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    required
+                  />
+                </label>
+              )}
+              <button
+                disabled={isPending}
+                className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isPending ? 'Saving…' : editing ? 'Save changes' : 'Publish listing'}
+              </button>
+            </form>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'account' && currentUser && (
+        <Sheet title="Your account" onClose={() => setPanel(null)} wide>
+          <div className="p-6 sm:p-9">
+            <div className="flex flex-wrap items-center gap-4 border-b border-[#18392f]/10 pb-6">
+              <span className="grid size-16 place-items-center rounded-full bg-[#efb856] font-serif text-2xl">
+                {currentUser.displayName[0]}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-serif text-3xl">{currentUser.displayName}</h2>
+                <p className="text-xs text-[#718078]">
+                  @{currentUser.username} · {currentUser.location || 'Add your location'}
+                </p>
+              </div>
+              <button
+                className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
+                onClick={() => runAction(logoutAction, true)}
+              >
+                Sign out
+              </button>
+            </div>
+            <div className="mt-7 grid gap-7 lg:grid-cols-2">
+              <section>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-bold">Your listings</h3>
+                  <button
+                    className="text-xs font-bold text-[#d8704b]"
+                    onClick={() => {
+                      setEditing(null)
+                      setPanel('sell')
+                    }}
+                  >
+                    Add new
+                  </button>
+                </div>
+                <div className="grid gap-2">
+                  {myListings.length ? (
+                    myListings.map((listing) => (
+                      <div
+                        className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-3"
+                        key={listing.id}
+                      >
+                        <div className="relative size-14 overflow-hidden rounded-lg bg-[#e7decf]">
+                          {listing.images[0] && (
+                            <Image
+                              src={listing.images[0].url}
+                              alt=""
+                              fill
+                              sizes="56px"
+                              className="object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold">{listing.title}</p>
+                          <p className="mt-1 text-[10px] text-[#718078]">
+                            ${listing.price} · {listing.status}
+                          </p>
+                        </div>
+                        <button
+                          className="text-[10px] font-bold text-[#d8704b]"
+                          onClick={() => {
+                            setEditing(listing)
+                            setPanel('sell')
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <form action={(data) => runAction(() => manageListingAction(data))}>
+                          <input type="hidden" name="listingId" value={listing.id} />
+                          <input
+                            type="hidden"
+                            name="intent"
+                            value={listing.status === 'paused' ? 'resume' : 'pause'}
+                          />
+                          <button className="text-[10px] font-bold">
+                            {listing.status === 'paused' ? 'Resume' : 'Pause'}
+                          </button>
+                        </form>
+                        <form action={(data) => runAction(() => manageListingAction(data))}>
+                          <input type="hidden" name="listingId" value={listing.id} />
+                          <input type="hidden" name="intent" value="delete" />
+                          <button className="text-[10px] font-bold text-red-700">Delete</button>
+                        </form>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-[#18392f]/15 p-6 text-center text-xs text-[#718078]">
+                      You have not listed anything yet.
+                    </p>
+                  )}
+                </div>
+              </section>
+              <section>
+                <h3 className="mb-3 text-sm font-bold">Purchase & sale history</h3>
+                <div className="grid gap-2">
+                  {transactions.length ? (
+                    transactions.map((transaction) => (
+                      <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
+                        <div className="flex justify-between gap-3">
+                          <p className="text-xs font-bold">{transaction.listingTitle}</p>
+                          <strong className="font-serif text-lg">${transaction.price}</strong>
+                        </div>
+                        <p className="mt-1 text-[10px] capitalize text-[#718078]">
+                          {transaction.status} · {transaction.fulfilment}
+                        </p>
+                        {transaction.status !== 'completed' ? (
+                          <form
+                            className="mt-2 flex gap-2"
+                            action={(data) => runAction(() => updateTransactionAction(data))}
+                          >
+                            <input type="hidden" name="transactionId" value={transaction.id} />
+                            <select
+                              className="min-w-0 flex-1 rounded-lg bg-white px-2 py-1.5 text-[10px]"
+                              name="status"
+                              defaultValue={transaction.status}
+                            >
+                              <option value="scheduled">Scheduled</option>
+                              <option value="in-transit">In transit</option>
+                              <option value="completed">Completed</option>
+                              <option value="cancelled">Cancelled</option>
+                            </select>
+                            <button className="text-[10px] font-bold text-[#d8704b]">Update</button>
+                          </form>
+                        ) : (
+                          <details className="mt-2">
+                            <summary className="text-[10px] font-bold text-[#d8704b]">
+                              Leave a review
+                            </summary>
+                            <form
+                              className="mt-2 grid gap-2"
+                              action={(data) => runAction(() => submitReviewAction(data))}
+                            >
+                              <input type="hidden" name="transactionId" value={transaction.id} />
+                              <select className="rounded-lg bg-white p-2 text-[10px]" name="rating">
+                                <option value="5">5 — Excellent</option>
+                                <option value="4">4 — Good</option>
+                                <option value="3">3 — Okay</option>
+                                <option value="2">2 — Poor</option>
+                                <option value="1">1 — Very poor</option>
+                              </select>
+                              <textarea
+                                className="rounded-lg bg-white p-2 text-[10px]"
+                                name="comment"
+                                placeholder="Share your experience"
+                              />
+                              <button className="justify-self-start text-[10px] font-bold">
+                                Publish review
+                              </button>
+                            </form>
+                          </details>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-[#18392f]/15 p-6 text-center text-xs text-[#718078]">
+                      Completed purchases and sales will appear here.
+                    </p>
+                  )}
+                </div>
+              </section>
+            </div>
+            <section className="mt-7 border-t border-[#18392f]/10 pt-6">
+              <h3 className="mb-3 text-sm font-bold">Notifications</h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {notifications.length ? (
+                  notifications.slice(0, 6).map((item) => (
+                    <div
+                      className={`rounded-xl p-3 ${item.read ? 'bg-[#f4efe5]' : 'bg-[#efb856]/25'}`}
+                      key={item.id}
+                    >
+                      <p className="text-xs font-bold">{item.title}</p>
+                      <p className="mt-1 text-[10px] leading-4 text-[#52705e]">{item.body}</p>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-[#718078]">You are all caught up.</p>
+                )}
+              </div>
+            </section>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'inbox' && currentUser && (
+        <Sheet title="Inbox" onClose={() => setPanel(null)}>
+          <div className="p-6 sm:p-9">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+              Messages
+            </p>
+            <h2 className="mt-2 font-serif text-4xl">Your conversations</h2>
+            <div className="mt-6 grid gap-2">
+              {conversations.length ? (
+                conversations.map((conversation) => (
+                  <button
+                    className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-4 text-left"
+                    key={conversation.id}
+                  >
+                    <span className="grid size-11 place-items-center rounded-full bg-[#52705e] text-sm font-bold text-white">
+                      {conversation.participant[0]}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block text-xs">{conversation.participant}</strong>
+                      <span className="mt-1 block truncate text-[10px] text-[#718078]">
+                        {conversation.listingTitle}
+                      </span>
+                    </span>
+                    <Icon name="chevron" className="size-4" />
+                  </button>
+                ))
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#18392f]/15 p-10 text-center">
+                  <Icon name="message" className="mx-auto size-7 text-[#52705e]" />
+                  <p className="mt-3 text-sm font-bold">No messages yet</p>
+                  <p className="mt-1 text-xs text-[#718078]">
+                    Ask a seller a question to start a conversation.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-24 left-1/2 z-[70] -translate-x-1/2 rounded-xl bg-[#18392f] px-4 py-3 text-xs font-bold text-white shadow-xl md:bottom-6">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

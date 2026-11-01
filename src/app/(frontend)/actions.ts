@@ -1,0 +1,496 @@
+'use server'
+
+import config from '@payload-config'
+import { getPayload } from 'payload'
+import { appAuth } from '@/lib/app-auth'
+
+export type ActionResult = {
+  ok: boolean
+  message: string
+  fieldErrors?: Record<string, string>
+}
+
+const categories = new Set([
+  'fashion',
+  'home',
+  'tech',
+  'sports',
+  'books',
+  'collectibles',
+  'kids',
+  'other',
+])
+const conditions = new Set(['new', 'like-new', 'good', 'fair'])
+
+function text(formData: FormData, key: string, maxLength: number) {
+  const value = formData.get(key)
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+}
+
+function friendlyError(error: unknown, fallback: string) {
+  if (error instanceof Error && /email|password|login|credentials/i.test(error.message)) {
+    return 'Check your email and password, then try again.'
+  }
+  return fallback
+}
+
+export async function loginAction(formData: FormData): Promise<ActionResult> {
+  const email = text(formData, 'email', 160).toLowerCase()
+  const password = text(formData, 'password', 128)
+  if (!email || !password) {
+    return { ok: false, message: 'Enter both your email and password.' }
+  }
+  try {
+    await appAuth.login(email, password)
+    return { ok: true, message: 'Welcome back.' }
+  } catch (error) {
+    return { ok: false, message: friendlyError(error, 'Unable to sign in right now.') }
+  }
+}
+
+export async function signupAction(formData: FormData): Promise<ActionResult> {
+  const displayName = text(formData, 'displayName', 60)
+  const username = text(formData, 'username', 30)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+  const email = text(formData, 'email', 160).toLowerCase()
+  const password = text(formData, 'password', 128)
+  const fieldErrors: Record<string, string> = {}
+
+  if (displayName.length < 2) fieldErrors.displayName = 'Enter your name.'
+  if (username.length < 3) fieldErrors.username = 'Use at least 3 letters or numbers.'
+  if (!email.includes('@')) fieldErrors.email = 'Enter a valid email.'
+  if (password.length < 8) fieldErrors.password = 'Use at least 8 characters.'
+  if (Object.keys(fieldErrors).length) {
+    return { ok: false, message: 'Review the highlighted details.', fieldErrors }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    await payload.create({
+      collection: 'users',
+      draft: false,
+      overrideAccess: false,
+      data: {
+        displayName,
+        username,
+        email,
+        password,
+        accountStatus: 'active',
+        rating: 0,
+        reviewCount: 0,
+      },
+    })
+    await appAuth.login(email, password)
+    return { ok: true, message: 'Your NextHand account is ready.' }
+  } catch (error) {
+    return {
+      ok: false,
+      message: friendlyError(error, 'That email or username may already be in use.'),
+    }
+  }
+}
+
+export async function logoutAction(): Promise<ActionResult> {
+  await appAuth.logout()
+  return { ok: true, message: 'Signed out.' }
+}
+
+export async function createListingAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to create a listing.' }
+
+  const title = text(formData, 'title', 100)
+  const description = text(formData, 'description', 2000)
+  const location = text(formData, 'location', 100)
+  const category = text(formData, 'category', 30)
+  const condition = text(formData, 'condition', 30)
+  const price = Number(formData.get('price'))
+  const files = formData
+    .getAll('images')
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+    .slice(0, 8)
+
+  const fieldErrors: Record<string, string> = {}
+  if (title.length < 3) fieldErrors.title = 'Add a clear item title.'
+  if (description.length < 20) fieldErrors.description = 'Add at least 20 characters.'
+  if (!location) fieldErrors.location = 'Add a location.'
+  if (!categories.has(category)) fieldErrors.category = 'Choose a category.'
+  if (!conditions.has(condition)) fieldErrors.condition = 'Choose a condition.'
+  if (!Number.isFinite(price) || price < 1) fieldErrors.price = 'Enter a valid price.'
+  if (!files.length) fieldErrors.images = 'Add at least one photo.'
+  if (Object.keys(fieldErrors).length) {
+    return { ok: false, message: 'Review the listing details.', fieldErrors }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    const imageIds: string[] = []
+
+    for (const file of files) {
+      if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+        return { ok: false, message: 'Photos must be images under 10 MB each.' }
+      }
+      const bytes = Buffer.from(await file.arrayBuffer())
+      const media = await payload.create({
+        collection: 'media',
+        draft: false,
+        overrideAccess: false,
+        user,
+        data: { alt: `${title} listing photo` },
+        file: { data: bytes, mimetype: file.type, name: file.name, size: file.size },
+      })
+      imageIds.push(String(media.id))
+    }
+
+    await payload.create({
+      collection: 'listings',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        title,
+        slug: `${title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)/g, '')}-${Date.now().toString(36)}`,
+        seller: user.id,
+        description,
+        location,
+        category: category as
+          | 'fashion'
+          | 'home'
+          | 'tech'
+          | 'sports'
+          | 'books'
+          | 'collectibles'
+          | 'kids'
+          | 'other',
+        condition: condition as 'new' | 'like-new' | 'good' | 'fair',
+        price,
+        images: imageIds,
+        deliveryOptions: ['meetup'],
+        status: 'active',
+      },
+    })
+
+    return { ok: true, message: 'Your listing is live.' }
+  } catch {
+    return { ok: false, message: 'We could not publish this listing. Please try again.' }
+  }
+}
+
+export async function toggleFavoriteAction(listingId: string): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to save items.' }
+  if (!listingId || listingId.length > 100) return { ok: false, message: 'Invalid listing.' }
+
+  const payload = await getPayload({ config })
+  const existing = await payload.find({
+    collection: 'favorites',
+    overrideAccess: false,
+    user,
+    where: { listing: { equals: listingId } },
+    limit: 1,
+    depth: 0,
+  })
+
+  if (existing.docs[0]) {
+    await payload.delete({
+      collection: 'favorites',
+      overrideAccess: false,
+      user,
+      id: existing.docs[0].id,
+    })
+    return { ok: true, message: 'Removed from saved items.' }
+  }
+
+  await payload.create({
+    collection: 'favorites',
+    draft: false,
+    overrideAccess: false,
+    user,
+    data: { listing: listingId, user: user.id },
+  })
+  return { ok: true, message: 'Saved for later.' }
+}
+
+export async function createOfferAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to make an offer.' }
+  const listingId = text(formData, 'listingId', 100)
+  const amount = Number(formData.get('amount'))
+  const message = text(formData, 'message', 500)
+  if (!listingId || !Number.isFinite(amount) || amount < 1) {
+    return { ok: false, message: 'Enter a valid offer amount.' }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    const listing = await payload.findByID({
+      collection: 'listings',
+      id: listingId,
+      overrideAccess: false,
+      user,
+      depth: 0,
+    })
+    const sellerId =
+      typeof listing.seller === 'object' ? String(listing.seller.id) : String(listing.seller)
+    if (sellerId === String(user.id)) {
+      return { ok: false, message: 'You cannot make an offer on your own listing.' }
+    }
+    await payload.create({
+      collection: 'offers',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        listing: listingId,
+        buyer: user.id,
+        seller: sellerId,
+        amount,
+        message,
+        status: 'pending',
+      },
+    })
+    await payload.create({
+      collection: 'notifications',
+      draft: false,
+      overrideAccess: true,
+      data: {
+        recipient: sellerId,
+        type: 'offer',
+        title: 'New offer received',
+        body: `Someone offered $${Math.round(amount)} for ${listing.title}.`,
+        listing: listingId,
+      },
+    })
+    return { ok: true, message: 'Offer sent to the seller.' }
+  } catch {
+    return { ok: false, message: 'Unable to send this offer.' }
+  }
+}
+
+export async function startConversationAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to message sellers.' }
+  const listingId = text(formData, 'listingId', 100)
+  const message = text(formData, 'message', 1000)
+  if (!listingId || message.length < 2) return { ok: false, message: 'Write a short message.' }
+
+  try {
+    const payload = await getPayload({ config })
+    const listing = await payload.findByID({
+      collection: 'listings',
+      id: listingId,
+      overrideAccess: false,
+      user,
+      depth: 0,
+    })
+    const sellerId =
+      typeof listing.seller === 'object' ? String(listing.seller.id) : String(listing.seller)
+    if (sellerId === String(user.id)) {
+      return { ok: false, message: 'This is your own listing.' }
+    }
+    const conversation = await payload.create({
+      collection: 'conversations',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        participants: [String(user.id), sellerId],
+        listing: listingId,
+        lastMessageAt: new Date().toISOString(),
+      },
+    })
+    await payload.create({
+      collection: 'messages',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: { conversation: conversation.id, sender: user.id, text: message },
+    })
+    await payload.create({
+      collection: 'notifications',
+      draft: false,
+      overrideAccess: true,
+      data: {
+        recipient: sellerId,
+        type: 'message',
+        title: 'New message',
+        body: `A buyer asked about ${listing.title}.`,
+        listing: listingId,
+      },
+    })
+    return { ok: true, message: 'Message sent.' }
+  } catch {
+    return { ok: false, message: 'Unable to start this conversation.' }
+  }
+}
+
+export async function reportListingAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to report a listing.' }
+  const listingId = text(formData, 'listingId', 100)
+  const reason = text(formData, 'reason', 30)
+  const allowed = new Set(['scam', 'counterfeit', 'harassment', 'prohibited', 'spam', 'other'])
+  if (!listingId || !allowed.has(reason)) return { ok: false, message: 'Choose a report reason.' }
+  const payload = await getPayload({ config })
+  await payload.create({
+    collection: 'reports',
+    draft: false,
+    overrideAccess: false,
+    user,
+    data: {
+      listing: listingId,
+      reporter: user.id,
+      reason: reason as 'scam' | 'counterfeit' | 'harassment' | 'prohibited' | 'spam' | 'other',
+      details: text(formData, 'details', 1000),
+      status: 'open',
+    },
+  })
+  return { ok: true, message: 'Thanks. Our safety team will review this listing.' }
+}
+
+export async function manageListingAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to manage listings.' }
+  const listingId = text(formData, 'listingId', 100)
+  const intent = text(formData, 'intent', 20)
+  if (!listingId || !['pause', 'resume', 'delete', 'edit'].includes(intent)) {
+    return { ok: false, message: 'Invalid listing action.' }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    if (intent === 'delete') {
+      await payload.delete({
+        collection: 'listings',
+        id: listingId,
+        overrideAccess: false,
+        user,
+      })
+      return { ok: true, message: 'Listing deleted.' }
+    }
+
+    if (intent === 'edit') {
+      const title = text(formData, 'title', 100)
+      const description = text(formData, 'description', 2000)
+      const price = Number(formData.get('price'))
+      if (title.length < 3 || description.length < 20 || !Number.isFinite(price) || price < 1) {
+        return { ok: false, message: 'Add a valid title, description, and price.' }
+      }
+      await payload.update({
+        collection: 'listings',
+        id: listingId,
+        overrideAccess: false,
+        user,
+        data: { title, description, price },
+      })
+      return { ok: true, message: 'Listing updated.' }
+    }
+
+    await payload.update({
+      collection: 'listings',
+      id: listingId,
+      overrideAccess: false,
+      user,
+      data: { status: intent === 'pause' ? 'paused' : 'active' },
+    })
+    return { ok: true, message: intent === 'pause' ? 'Listing paused.' : 'Listing is live again.' }
+  } catch {
+    return { ok: false, message: 'Unable to update this listing.' }
+  }
+}
+
+export async function updateTransactionAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to update a transaction.' }
+  const transactionId = text(formData, 'transactionId', 100)
+  const status = text(formData, 'status', 30)
+  const allowed = new Set(['scheduled', 'in-transit', 'completed', 'cancelled'])
+  if (!transactionId || !allowed.has(status)) {
+    return { ok: false, message: 'Choose a valid transaction status.' }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    await payload.update({
+      collection: 'transactions',
+      id: transactionId,
+      overrideAccess: false,
+      user,
+      data: {
+        status: status as 'scheduled' | 'in-transit' | 'completed' | 'cancelled',
+        completedAt: status === 'completed' ? new Date().toISOString() : undefined,
+      },
+    })
+    return { ok: true, message: 'Transaction status updated.' }
+  } catch {
+    return { ok: false, message: 'Unable to update this transaction.' }
+  }
+}
+
+export async function submitReviewAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to leave a review.' }
+  const transactionId = text(formData, 'transactionId', 100)
+  const rating = Number(formData.get('rating'))
+  const comment = text(formData, 'comment', 1000)
+  if (!transactionId || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { ok: false, message: 'Choose a rating from 1 to 5.' }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    const transaction = await payload.findByID({
+      collection: 'transactions',
+      id: transactionId,
+      overrideAccess: false,
+      user,
+      depth: 0,
+    })
+    const buyer = typeof transaction.buyer === 'object' ? transaction.buyer.id : transaction.buyer
+    const seller =
+      typeof transaction.seller === 'object' ? transaction.seller.id : transaction.seller
+    const reviewee = String(user.id) === String(buyer) ? seller : buyer
+    await payload.create({
+      collection: 'reviews',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        transaction: transactionId,
+        reviewer: user.id,
+        reviewee,
+        rating,
+        comment,
+      },
+    })
+    return { ok: true, message: 'Review published. Thank you.' }
+  } catch {
+    return { ok: false, message: 'Reviews are available once per completed transaction.' }
+  }
+}
+
+export async function blockUserAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to block a user.' }
+  const blocked = text(formData, 'blockedUserId', 100)
+  if (!blocked || blocked === String(user.id)) {
+    return { ok: false, message: 'Invalid user.' }
+  }
+  try {
+    const payload = await getPayload({ config })
+    await payload.create({
+      collection: 'blocks',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: { blocker: user.id, blocked },
+    })
+    return { ok: true, message: 'User blocked. You will no longer receive messages from them.' }
+  } catch {
+    return { ok: false, message: 'Unable to block this user.' }
+  }
+}

@@ -1,0 +1,61 @@
+import type { CollectionConfig } from 'payload'
+import { isAppUser } from '@/access/appUsers'
+
+export const Users: CollectionConfig = {
+  slug: 'users',
+  auth: {
+    tokenExpiration: 60 * 60 * 24 * 14,
+    maxLoginAttempts: 8,
+    lockTime: 10 * 60 * 1000,
+  },
+  admin: {
+    hidden: true,
+    useAsTitle: 'displayName',
+  },
+  access: {
+    create: () => true,
+    read: () => true,
+    update: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
+    delete: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
+  },
+  fields: [
+    {
+      name: 'email',
+      type: 'email',
+      access: {
+        read: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
+        update: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
+      },
+    },
+    { name: 'displayName', type: 'text', required: true, maxLength: 60 },
+    { name: 'username', type: 'text', required: true, unique: true, index: true, maxLength: 30 },
+    { name: 'avatar', type: 'upload', relationTo: 'media' },
+    { name: 'bio', type: 'textarea', maxLength: 240 },
+    { name: 'location', type: 'text', maxLength: 80 },
+    {
+      name: 'accountStatus',
+      type: 'select',
+      options: ['active', 'suspended'],
+      defaultValue: 'active',
+      required: true,
+      saveToJWT: true,
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'rating',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      max: 5,
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'reviewCount',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      access: { create: () => false, update: () => false },
+    },
+  ],
+  timestamps: true,
+}

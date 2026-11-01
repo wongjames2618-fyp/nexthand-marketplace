@@ -1,59 +1,180 @@
-// This starter uses client state for its pointer effect. When replacing it,
-// remove 'use client' unless the new page needs browser APIs, event handlers,
-// or React client hooks.
-'use client'
+import config from '@payload-config'
+import { getPayload } from 'payload'
+import { appAuth } from '@/lib/app-auth'
+import MarketplaceApp, {
+  type AppUser,
+  type ConversationSummary,
+  type ListingCard,
+  type NotificationSummary,
+  type TransactionSummary,
+} from './MarketplaceApp'
 
-import { useState, type CSSProperties, type PointerEvent } from 'react'
+function relationID(value: unknown) {
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (value && typeof value === 'object' && 'id' in value) return String(value.id)
+  return ''
+}
 
-export default function HomePage() {
-  const [hovering, setHovering] = useState(false)
-  const [cursor, setCursor] = useState({ x: 0, y: 0 })
+function toListingCard(doc: Record<string, unknown>): ListingCard {
+  const images = Array.isArray(doc.images)
+    ? doc.images.flatMap((image) => {
+        if (!image || typeof image !== 'object' || !('url' in image) || !image.url) return []
+        return [
+          {
+            id: String('id' in image ? image.id : ''),
+            url: String(image.url),
+            alt: String('alt' in image ? image.alt : doc.title),
+            width: Number('width' in image ? image.width : 900) || 900,
+            height: Number('height' in image ? image.height : 1100) || 1100,
+          },
+        ]
+      })
+    : []
+  const seller =
+    doc.seller && typeof doc.seller === 'object'
+      ? (doc.seller as Record<string, unknown>)
+      : undefined
+  const suggested =
+    doc.suggestedPrice && typeof doc.suggestedPrice === 'object'
+      ? (doc.suggestedPrice as Record<string, unknown>)
+      : undefined
 
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    setCursor({ x: event.clientX - rect.left, y: event.clientY - rect.top })
+  return {
+    id: String(doc.id),
+    title: String(doc.title ?? ''),
+    slug: String(doc.slug ?? ''),
+    description: String(doc.description ?? ''),
+    category: String(doc.category ?? 'other'),
+    condition: String(doc.condition ?? 'good'),
+    location: String(doc.location ?? ''),
+    price: Number(doc.price) || 0,
+    status: String(doc.status ?? 'active'),
+    images,
+    suggestedLow: Number(suggested?.low) || 0,
+    suggestedHigh: Number(suggested?.high) || 0,
+    seller: {
+      id: relationID(doc.seller),
+      displayName: String(seller?.displayName ?? 'NextHand seller'),
+      username: String(seller?.username ?? 'seller'),
+      location: String(seller?.location ?? ''),
+      rating: Number(seller?.rating) || 0,
+      reviewCount: Number(seller?.reviewCount) || 0,
+    },
+    createdAt: String(doc.createdAt ?? ''),
+  }
+}
+
+export default async function HomePage() {
+  const payload = await getPayload({ config })
+  const user = await appAuth.currentUser()
+  const { docs } = await payload.find({
+    collection: 'listings',
+    overrideAccess: false,
+    user: user ?? undefined,
+    depth: 2,
+    limit: 100,
+    sort: '-createdAt',
+  })
+  const listings = docs.map((doc) => toListingCard(doc as unknown as Record<string, unknown>))
+
+  let favoriteIds: string[] = []
+  let notifications: NotificationSummary[] = []
+  let transactions: TransactionSummary[] = []
+  let conversations: ConversationSummary[] = []
+
+  if (user) {
+    const [favoriteResult, notificationResult, transactionResult, conversationResult] =
+      await Promise.all([
+        payload.find({
+          collection: 'favorites',
+          overrideAccess: false,
+          user,
+          depth: 0,
+          limit: 100,
+        }),
+        payload.find({
+          collection: 'notifications',
+          overrideAccess: false,
+          user,
+          depth: 0,
+          limit: 30,
+          sort: '-createdAt',
+        }),
+        payload.find({
+          collection: 'transactions',
+          overrideAccess: false,
+          user,
+          depth: 1,
+          limit: 50,
+          sort: '-createdAt',
+        }),
+        payload.find({
+          collection: 'conversations',
+          overrideAccess: false,
+          user,
+          depth: 2,
+          limit: 30,
+          sort: '-lastMessageAt',
+        }),
+      ])
+
+    favoriteIds = favoriteResult.docs.map((favorite) => relationID(favorite.listing))
+    notifications = notificationResult.docs.map((notification) => ({
+      id: String(notification.id),
+      title: notification.title,
+      body: notification.body,
+      type: notification.type,
+      read: Boolean(notification.readAt),
+      createdAt: notification.createdAt,
+    }))
+    transactions = transactionResult.docs.map((transaction) => ({
+      id: String(transaction.id),
+      status: transaction.status,
+      price: transaction.agreedPrice,
+      fulfilment: transaction.fulfilment,
+      listingTitle:
+        typeof transaction.listing === 'object'
+          ? transaction.listing.title
+          : 'Marketplace purchase',
+      createdAt: transaction.createdAt,
+    }))
+    conversations = conversationResult.docs.map((conversation) => {
+      const participants = Array.isArray(conversation.participants)
+        ? conversation.participants
+            .filter((participant) => relationID(participant) !== String(user.id))
+            .map((participant) =>
+              typeof participant === 'object' ? participant.displayName : 'NextHand user',
+            )
+        : []
+      return {
+        id: String(conversation.id),
+        participant: participants[0] ?? 'NextHand user',
+        listingTitle:
+          typeof conversation.listing === 'object'
+            ? conversation.listing.title
+            : 'Marketplace listing',
+        lastMessageAt: conversation.lastMessageAt ?? conversation.updatedAt,
+      }
+    })
   }
 
-  // The hover layer is the same dot grid scaled up, revealed only within a soft
-  // circle that follows the cursor — so dots appear to bloom under the pointer.
-  const mask = `radial-gradient(circle at ${cursor.x}px ${cursor.y}px, #000 72px, transparent 120px)`
-
-  const container: CSSProperties = {
-    position: 'relative',
-    width: '100%',
-    minHeight: '100vh',
-    overflow: 'hidden',
-    backgroundColor: '#f8fbff',
-  }
-  const dots: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    backgroundImage:
-      'radial-gradient(circle at center, rgba(157, 200, 255, 0.52) 1.2px, transparent 1.4px)',
-    backgroundPosition: 'center',
-    backgroundSize: '18px 18px',
-  }
-  const dotsHover: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    backgroundImage:
-      'radial-gradient(circle at center, rgba(157, 200, 255, 0.52) 2.16px, transparent 2.36px)',
-    backgroundPosition: 'center',
-    backgroundSize: '18px 18px',
-    opacity: hovering ? 1 : 0,
-    maskImage: mask,
-    WebkitMaskImage: mask,
-  }
+  const currentUser: AppUser | null = user
+    ? {
+        id: String(user.id),
+        displayName: user.displayName,
+        username: user.username,
+        location: user.location ?? '',
+      }
+    : null
 
   return (
-    <main
-      style={container}
-      onPointerEnter={() => setHovering(true)}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={() => setHovering(false)}
-    >
-      <div style={dots} />
-      <div style={dotsHover} />
-    </main>
+    <MarketplaceApp
+      conversations={conversations}
+      currentUser={currentUser}
+      favoriteIds={favoriteIds}
+      listings={listings}
+      notifications={notifications}
+      transactions={transactions}
+    />
   )
 }

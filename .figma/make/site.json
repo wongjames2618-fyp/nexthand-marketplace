@@ -1,10 +1,1 @@
-{
-  "description": "Buy and sell pre-owned items in a simple marketplace that helps people find affordable products and give unwanted goods a second life.",
-  "robots": {
-    "index": false
-  },
-  "accessibility": {
-    "addBypassLinks": false,
-    "ignoreReducedMotion": false
-  }
-}
+{}

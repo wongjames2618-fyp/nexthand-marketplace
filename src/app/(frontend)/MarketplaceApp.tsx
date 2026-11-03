@@ -367,6 +367,7 @@ export default function MarketplaceApp({
   const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
   const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
   const [safetyOpen, setSafetyOpen] = useState(false)
+  const [safetyMode, setSafetyMode] = useState<'all' | 'report'>('all')
   const [feedMoreOpen, setFeedMoreOpen] = useState<string | null>(null)
 
   const filtered = useMemo(
@@ -814,7 +815,7 @@ export default function MarketplaceApp({
                         </span>
                         Share
                       </button>
-                      <div className="relative">
+                      <div className="relative z-20">
                         <button
                           className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md"
                           onClick={() =>
@@ -829,10 +830,11 @@ export default function MarketplaceApp({
                         </button>
                         {feedMoreOpen === listing.id && (
                           <button
-                            className="absolute bottom-0 right-14 flex min-h-11 items-center gap-2 rounded-xl bg-[#fffdf7] px-4 text-xs font-bold text-[#b84235] shadow-xl ring-1 ring-black/5"
+                            className="absolute bottom-0 right-14 z-30 flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[#fffdf7] px-4 text-xs font-bold text-[#b84235] shadow-xl ring-1 ring-black/5"
                             onClick={() => {
                               setFeedMoreOpen(null)
                               setSelected(listing)
+                              setSafetyMode('report')
                               setSafetyOpen(true)
                             }}
                           >
@@ -1104,7 +1106,14 @@ export default function MarketplaceApp({
                   </button>
                   <button
                     className="grid size-9 place-items-center rounded-xl border border-[#18392f]/12"
-                    onClick={() => setSafetyOpen((current) => !current)}
+                    onClick={() => {
+                      if (safetyOpen && safetyMode === 'all') {
+                        setSafetyOpen(false)
+                      } else {
+                        setSafetyMode('all')
+                        setSafetyOpen(true)
+                      }
+                    }}
                     aria-label="Report or block"
                   >
                     <Icon name="more" className="size-4" />
@@ -1221,7 +1230,9 @@ export default function MarketplaceApp({
               </form>
               {safetyOpen && (
                 <div className="mt-5 rounded-xl border border-red-200 bg-red-50/60 p-3 text-xs text-[#718078]">
-                  <p className="font-bold text-red-800">Report or block</p>
+                  <p className="font-bold text-red-800">
+                    {safetyMode === 'report' ? 'Report listing' : 'Report or block'}
+                  </p>
                   <form
                     className="mt-2 grid gap-2 rounded-xl border border-[#18392f]/10 p-3"
                     onSubmit={(event) => {
@@ -1247,17 +1258,19 @@ export default function MarketplaceApp({
                       Submit report
                     </button>
                   </form>
-                  <form
-                    className="mt-2"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      if (!requireAccount()) return
-                      runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
-                    }}
-                  >
-                    <input type="hidden" name="blockedUserId" value={selected.seller.id} />
-                    <button className="font-bold text-red-700">Block this seller</button>
-                  </form>
+                  {safetyMode === 'all' && (
+                    <form
+                      className="mt-2"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!requireAccount()) return
+                        runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
+                      }}
+                    >
+                      <input type="hidden" name="blockedUserId" value={selected.seller.id} />
+                      <button className="font-bold text-red-700">Block this seller</button>
+                    </form>
+                  )}
                 </div>
               )}
             </div>

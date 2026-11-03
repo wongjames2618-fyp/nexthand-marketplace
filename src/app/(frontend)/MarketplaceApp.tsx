@@ -2,9 +2,18 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState, useTransition, type FormEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import {
   blockUserAction,
+  continueAsDemoAction,
   createListingAction,
   createOfferAction,
   createPrototypePaymentAction,
@@ -244,7 +253,7 @@ function EmptyImage({ title }: { title: string }) {
 
 export default function MarketplaceApp({
   listings,
-  currentUser,
+  currentUser: initialUser,
   favoriteIds,
   notifications,
   transactions,
@@ -259,6 +268,8 @@ export default function MarketplaceApp({
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
+  const [currentUser, setCurrentUser] = useState(initialUser)
+  const demoSessionAttempted = useRef(false)
   const [mode, setMode] = useState<'feed' | 'market'>('feed')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
@@ -311,6 +322,24 @@ export default function MarketplaceApp({
   const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
   const unreadCount = notifications.filter((item) => !item.read).length
 
+  useEffect(() => {
+    if (initialUser) setCurrentUser(initialUser)
+  }, [initialUser])
+
+  useEffect(() => {
+    if (initialUser || demoSessionAttempted.current) return
+    demoSessionAttempted.current = true
+    startTransition(async () => {
+      const result = await continueAsDemoAction()
+      if (result.ok && result.user) {
+        setCurrentUser(result.user)
+        setToast(result.message)
+        window.setTimeout(() => setToast(''), 2400)
+        router.refresh()
+      }
+    })
+  }, [initialUser, router])
+
   function finish(result: ActionResult, close = false) {
     setToast(result.message)
     window.setTimeout(() => setToast(''), 3200)
@@ -324,13 +353,26 @@ export default function MarketplaceApp({
     startTransition(async () => finish(await action(), close))
   }
 
-  function requireAccount(nextPanel?: 'sell' | 'inbox' | 'account') {
+  function requireAccount(nextPanel?: 'sell' | 'inbox' | 'account', onReady?: () => void) {
     if (!currentUser) {
-      setAuthMode('login')
-      setPanel('auth')
+      startTransition(async () => {
+        const result = await continueAsDemoAction()
+        if (result.ok && result.user) {
+          setCurrentUser(result.user)
+          setToast(result.message)
+          if (nextPanel) setPanel(nextPanel)
+          onReady?.()
+          router.refresh()
+        } else {
+          setAuthMode('login')
+          setPanel('auth')
+          setAuthResult(result)
+        }
+      })
       return false
     }
     if (nextPanel) setPanel(nextPanel)
+    onReady?.()
     return true
   }
 
@@ -893,11 +935,13 @@ export default function MarketplaceApp({
                 <button
                   className="flex min-h-12 items-center justify-center rounded-xl bg-[#d8704b] text-xs font-bold text-white"
                   onClick={() => {
-                    if (!requireAccount()) return
-                    setCheckoutItem(selected)
-                    setSelected(null)
-                    setPaymentStep('form')
-                    setPanel('payment')
+                    const openCheckout = () => {
+                      setCheckoutItem(selected)
+                      setSelected(null)
+                      setPaymentStep('form')
+                      setPanel('payment')
+                    }
+                    requireAccount(undefined, openCheckout)
                   }}
                 >
                   Buy now
@@ -1034,6 +1078,7 @@ export default function MarketplaceApp({
                     : signupAction(data))
                   setAuthResult(result)
                   if (result.ok) {
+                    if (result.user) setCurrentUser(result.user)
                     setPanel(null)
                     router.refresh()
                   }
@@ -1374,7 +1419,14 @@ export default function MarketplaceApp({
               </div>
               <button
                 className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
-                onClick={() => runAction(logoutAction, true)}
+                onClick={() =>
+                  startTransition(async () => {
+                    const result = await logoutAction()
+                    setCurrentUser(null)
+                    setPanel(null)
+                    finish(result)
+                  })
+                }
               >
                 Sign out
               </button>

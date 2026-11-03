@@ -8,6 +8,32 @@ export type ActionResult = {
   ok: boolean
   message: string
   fieldErrors?: Record<string, string>
+  user?: {
+    id: string
+    displayName: string
+    username: string
+    location: string
+    bio: string
+    verificationStatus: string
+  }
+}
+
+function actionUser(user: {
+  id: string | number
+  displayName: string
+  username: string
+  location?: string | null
+  bio?: string | null
+  verificationStatus?: string | null
+}) {
+  return {
+    id: String(user.id),
+    displayName: user.displayName,
+    username: user.username,
+    location: user.location ?? '',
+    bio: user.bio ?? '',
+    verificationStatus: user.verificationStatus ?? 'unverified',
+  }
 }
 
 const categories = new Set([
@@ -41,8 +67,8 @@ export async function loginAction(formData: FormData): Promise<ActionResult> {
     return { ok: false, message: 'Enter both your email and password.' }
   }
   try {
-    await appAuth.login(email, password)
-    return { ok: true, message: 'Welcome back.' }
+    const user = await appAuth.login(email, password)
+    return { ok: true, message: 'Welcome back.', user: actionUser(user) }
   } catch (error) {
     return { ok: false, message: friendlyError(error, 'Unable to sign in right now.') }
   }
@@ -81,12 +107,32 @@ export async function signupAction(formData: FormData): Promise<ActionResult> {
         reviewCount: 0,
       },
     })
-    await appAuth.login(email, password)
-    return { ok: true, message: 'Your NextHand account is ready.' }
+    const user = await appAuth.login(email, password)
+    return { ok: true, message: 'Your NextHand account is ready.', user: actionUser(user) }
   } catch (error) {
     return {
       ok: false,
       message: friendlyError(error, 'That email or username may already be in use.'),
+    }
+  }
+}
+
+export async function continueAsDemoAction(): Promise<ActionResult> {
+  try {
+    const current = await appAuth.currentUser()
+    if (current) {
+      return { ok: true, message: 'Marketplace session ready.', user: actionUser(current) }
+    }
+    const user = await appAuth.login('maya@nexthand.demo', 'NextHand2026!')
+    return {
+      ok: true,
+      message: 'Prototype demo session connected.',
+      user: actionUser(user),
+    }
+  } catch {
+    return {
+      ok: false,
+      message: 'The demo session could not start. Use the prefilled marketplace login.',
     }
   }
 }

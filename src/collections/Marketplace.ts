@@ -86,9 +86,25 @@ export const Listings: CollectionConfig = {
           good: 0.78,
           fair: 0.52,
         }
-        const midpoint =
+        const demandFactor: Record<string, number> = {
+          low: 0.82,
+          medium: 1,
+          high: 1.18,
+        }
+        const marketMidpoint =
           (categoryBase[String(data.category)] ?? 45) *
-          (conditionFactor[String(data.condition)] ?? 0.78)
+          (conditionFactor[String(data.condition)] ?? 0.78) *
+          (demandFactor[String(data.demandLevel)] ?? 1)
+        const ageMonths = Number(data.productAgeMonths) || 0
+        const ageFactor = Math.max(0.35, 1 - ageMonths * 0.012)
+        const originalPrice = Number(data.originalPrice) || 0
+        const originalPriceEstimate =
+          originalPrice > 0
+            ? originalPrice * (conditionFactor[String(data.condition)] ?? 0.78) * ageFactor
+            : 0
+        const midpoint = originalPriceEstimate
+          ? marketMidpoint * 0.45 + originalPriceEstimate * 0.55
+          : marketMidpoint
         data.suggestedPrice = {
           low: Math.max(5, Math.round(midpoint * 0.82)),
           high: Math.round(midpoint * 1.18),
@@ -137,6 +153,20 @@ export const Listings: CollectionConfig = {
     },
     { name: 'brand', type: 'text', maxLength: 80 },
     { name: 'size', type: 'text', maxLength: 40 },
+    { name: 'originalPrice', type: 'number', min: 0, max: 1000000 },
+    { name: 'productAgeMonths', type: 'number', min: 0, max: 1200 },
+    {
+      name: 'demandLevel',
+      type: 'select',
+      options: ['low', 'medium', 'high'],
+      defaultValue: 'medium',
+      index: true,
+    },
+    {
+      name: 'aiAssisted',
+      type: 'checkbox',
+      defaultValue: false,
+    },
     { name: 'price', type: 'number', required: true, min: 1, max: 1000000, index: true },
     {
       name: 'suggestedPrice',
@@ -260,7 +290,13 @@ export const Conversations: CollectionConfig = {
       maxRows: 2,
       index: true,
     },
-    { name: 'listing', type: 'relationship', relationTo: 'listings', required: true },
+    {
+      name: 'listing',
+      type: 'relationship',
+      relationTo: 'listings',
+      required: true,
+      access: { update: () => false },
+    },
     { name: 'lastMessageAt', type: 'date', index: true },
   ],
   timestamps: true,
@@ -398,8 +434,19 @@ export const Transactions: CollectionConfig = {
           depth: 0,
           req,
         })
+        const seller = relationID(listing.seller)
+        if (seller === String(req.user!.id)) {
+          throw new Error('Sellers cannot purchase their own listing.')
+        }
+        if (listing.status !== 'active' && listing.status !== 'reserved') {
+          throw new Error('Transactions require an available listing.')
+        }
         data.buyer = req.user!.id
-        data.seller = relationID(listing.seller)
+        data.seller = seller
+        if (!data.offer) data.agreedPrice = listing.price
+        data.paymentStatus = 'paid'
+        data.paymentMethod = 'prototype-card'
+        data.status = 'agreed'
         return data
       },
     ],
@@ -407,9 +454,43 @@ export const Transactions: CollectionConfig = {
   fields: [
     { name: 'listing', type: 'relationship', relationTo: 'listings', required: true },
     { name: 'offer', type: 'relationship', relationTo: 'offers' },
-    { name: 'buyer', type: 'relationship', relationTo: 'users', required: true, index: true },
-    { name: 'seller', type: 'relationship', relationTo: 'users', required: true, index: true },
-    { name: 'agreedPrice', type: 'number', required: true, min: 1 },
+    {
+      name: 'buyer',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      access: { update: () => false },
+    },
+    {
+      name: 'seller',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      index: true,
+      access: { update: () => false },
+    },
+    {
+      name: 'agreedPrice',
+      type: 'number',
+      required: true,
+      min: 1,
+      access: { update: () => false },
+    },
+    {
+      name: 'paymentStatus',
+      type: 'select',
+      options: ['pending', 'paid', 'refunded'],
+      defaultValue: 'paid',
+      access: { update: () => false },
+    },
+    {
+      name: 'paymentMethod',
+      type: 'select',
+      options: ['prototype-card'],
+      defaultValue: 'prototype-card',
+      access: { update: () => false },
+    },
     {
       name: 'fulfilment',
       type: 'select',
@@ -425,7 +506,12 @@ export const Transactions: CollectionConfig = {
       index: true,
     },
     { name: 'scheduledFor', type: 'date' },
+    { name: 'courierService', type: 'text', maxLength: 100 },
+    { name: 'trackingNumber', type: 'text', maxLength: 120 },
+    { name: 'pickupDetails', type: 'textarea', maxLength: 500 },
     { name: 'trackingNote', type: 'textarea', maxLength: 500 },
+    { name: 'buyerConfirmedReceipt', type: 'checkbox', defaultValue: false },
+    { name: 'receiptConfirmedAt', type: 'date' },
     { name: 'completedAt', type: 'date' },
   ],
   timestamps: true,

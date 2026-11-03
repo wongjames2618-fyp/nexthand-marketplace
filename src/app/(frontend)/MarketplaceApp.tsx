@@ -7,6 +7,7 @@ import {
   blockUserAction,
   createListingAction,
   createOfferAction,
+  createPrototypePaymentAction,
   loginAction,
   logoutAction,
   manageListingAction,
@@ -16,6 +17,7 @@ import {
   submitReviewAction,
   toggleFavoriteAction,
   updateTransactionAction,
+  updateProfileAction,
   type ActionResult,
 } from './actions'
 
@@ -28,6 +30,9 @@ export type ListingCard = {
   condition: string
   location: string
   price: number
+  originalPrice: number
+  productAgeMonths: number
+  demandLevel: string
   status: string
   images: Array<{ id: string; url: string; alt: string; width: number; height: number }>
   suggestedLow: number
@@ -39,6 +44,7 @@ export type ListingCard = {
     location: string
     rating: number
     reviewCount: number
+    verificationStatus: string
   }
   createdAt: string
 }
@@ -48,6 +54,8 @@ export type AppUser = {
   displayName: string
   username: string
   location: string
+  bio: string
+  verificationStatus: string
 }
 
 export type NotificationSummary = {
@@ -64,6 +72,12 @@ export type TransactionSummary = {
   status: string
   price: number
   fulfilment: string
+  paymentStatus: string
+  courierService: string
+  trackingNumber: string
+  pickupDetails: string
+  trackingNote: string
+  buyerConfirmedReceipt: boolean
   listingTitle: string
   createdAt: string
 }
@@ -252,12 +266,32 @@ export default function MarketplaceApp({
   const [maxPrice, setMaxPrice] = useState(500)
   const [saved, setSaved] = useState(new Set(favoriteIds))
   const [selected, setSelected] = useState<ListingCard | null>(null)
-  const [panel, setPanel] = useState<'auth' | 'sell' | 'account' | 'inbox' | null>(null)
+  const [panel, setPanel] = useState<
+    'auth' | 'sell' | 'account' | 'inbox' | 'payment' | 'verify' | 'chat' | null
+  >(null)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [toast, setToast] = useState('')
   const [authResult, setAuthResult] = useState<ActionResult | null>(null)
   const [suggestion, setSuggestion] = useState({ low: 45, high: 65 })
   const [editing, setEditing] = useState<ListingCard | null>(null)
+  const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
+  const [paymentStep, setPaymentStep] = useState<'form' | 'processing' | 'success'>('form')
+  const [prototypeVerified, setPrototypeVerified] = useState(
+    currentUser?.verificationStatus === 'verified',
+  )
+  const [verificationStep, setVerificationStep] = useState<'intro' | 'checking' | 'verified'>(
+    currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
+  )
+  const [aiAnalyzing, setAiAnalyzing] = useState(false)
+  const [aiSuggestion, setAiSuggestion] = useState<{
+    title: string
+    category: string
+    description: string
+  } | null>(null)
+  const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
+  const [chatMessages, setChatMessages] = useState([
+    { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
+  ])
 
   const filtered = useMemo(
     () =>
@@ -311,7 +345,13 @@ export default function MarketplaceApp({
     runAction(() => toggleFavoriteAction(listing.id))
   }
 
-  function updateSuggestion(categoryValue: string, conditionValue: string) {
+  function updateSuggestion(
+    categoryValue: string,
+    conditionValue: string,
+    originalPrice = 0,
+    ageMonths = 0,
+    demand = 'medium',
+  ) {
     const bases: Record<string, number> = {
       fashion: 55,
       home: 90,
@@ -323,11 +363,76 @@ export default function MarketplaceApp({
       other: 45,
     }
     const factors: Record<string, number> = { new: 1.25, 'like-new': 1, good: 0.78, fair: 0.52 }
-    const midpoint = (bases[categoryValue] ?? 55) * (factors[conditionValue] ?? 0.78)
+    const demandFactors: Record<string, number> = { low: 0.82, medium: 1, high: 1.18 }
+    const marketMidpoint =
+      (bases[categoryValue] ?? 55) *
+      (factors[conditionValue] ?? 0.78) *
+      (demandFactors[demand] ?? 1)
+    const ageFactor = Math.max(0.35, 1 - ageMonths * 0.012)
+    const originalEstimate =
+      originalPrice > 0 ? originalPrice * (factors[conditionValue] ?? 0.78) * ageFactor : 0
+    const midpoint = originalEstimate
+      ? marketMidpoint * 0.45 + originalEstimate * 0.55
+      : marketMidpoint
     setSuggestion({
       low: Math.max(5, Math.round(midpoint * 0.82)),
       high: Math.round(midpoint * 1.18),
     })
+  }
+
+  function updateSuggestionFromForm(form: HTMLFormElement) {
+    const data = new FormData(form)
+    updateSuggestion(
+      String(data.get('category') ?? 'fashion'),
+      String(data.get('condition') ?? 'good'),
+      Number(data.get('originalPrice')) || 0,
+      Number(data.get('productAgeMonths')) || 0,
+      String(data.get('demandLevel') ?? 'medium'),
+    )
+  }
+
+  function analyzePrototypePhotos(files: FileList | null) {
+    if (!files?.length) return
+    setAiAnalyzing(true)
+    setAiSuggestion(null)
+    window.setTimeout(() => {
+      const filename = files[0].name.toLowerCase()
+      const suggestion = filename.includes('camera')
+        ? {
+            title: 'Vintage film camera',
+            category: 'tech',
+            description:
+              'Pre-loved film camera in good cosmetic condition. Controls move smoothly; buyers are welcome to ask for additional test details.',
+          }
+        : filename.includes('chair') || filename.includes('table')
+          ? {
+              title: 'Mid-century accent chair',
+              category: 'home',
+              description:
+                'Characterful pre-loved furniture piece with light signs of use. Structurally sound and ready for a new space.',
+            }
+          : {
+              title: 'Pre-loved everyday essential',
+              category: 'fashion',
+              description:
+                'Gently used item in good condition with normal signs of wear. Clean, well cared for, and ready for its next owner.',
+            }
+      setAiSuggestion(suggestion)
+      setAiAnalyzing(false)
+    }, 1100)
+  }
+
+  function applyAISuggestion() {
+    if (!aiSuggestion) return
+    const title = document.getElementById('listing-title') as HTMLInputElement | null
+    const category = document.getElementById('listing-category') as HTMLSelectElement | null
+    const description = document.getElementById('listing-description') as HTMLTextAreaElement | null
+    if (title) title.value = aiSuggestion.title
+    if (category) category.value = aiSuggestion.category
+    if (description) description.value = aiSuggestion.description
+    const form = title?.form
+    if (form) updateSuggestionFromForm(form)
+    setToast('AI suggestions applied. Review and edit anything before publishing.')
   }
 
   return (
@@ -772,7 +877,31 @@ export default function MarketplaceApp({
                   {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
                 </span>
               </div>
-              <div className="mt-5 grid grid-cols-2 gap-2">
+              <div className="mt-3 flex items-center gap-2 text-[10px] font-bold">
+                <span
+                  className={`size-2 rounded-full ${
+                    selected.seller.verificationStatus === 'verified'
+                      ? 'bg-emerald-500'
+                      : 'bg-[#efb856]'
+                  }`}
+                />
+                {selected.seller.verificationStatus === 'verified'
+                  ? 'Verified seller'
+                  : 'Verification not completed'}
+              </div>
+              <div className="mt-5 grid grid-cols-3 gap-2">
+                <button
+                  className="flex min-h-12 items-center justify-center rounded-xl bg-[#d8704b] text-xs font-bold text-white"
+                  onClick={() => {
+                    if (!requireAccount()) return
+                    setCheckoutItem(selected)
+                    setSelected(null)
+                    setPaymentStep('form')
+                    setPanel('payment')
+                  }}
+                >
+                  Buy now
+                </button>
                 <button
                   className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
                   onClick={() => requireAccount()}
@@ -1003,10 +1132,13 @@ export default function MarketplaceApp({
                 <p className="mt-2 font-serif text-3xl">
                   ${suggestion.low}–${suggestion.high}
                 </p>
-                <p className="mt-1 text-[10px] text-white/55">Based on category and condition</p>
+                <p className="mt-1 text-[10px] text-white/55">
+                  Uses condition, demand, age, original price, and category
+                </p>
               </div>
             </div>
             <form
+              id="listing-form"
               className="grid gap-4 p-6 sm:p-9"
               onSubmit={(event) => {
                 event.preventDefault()
@@ -1027,9 +1159,11 @@ export default function MarketplaceApp({
                   <input type="hidden" name="intent" value="edit" />
                 </>
               )}
+              <input type="hidden" name="aiAssisted" value={aiSuggestion ? 'true' : 'false'} />
               <label className="grid gap-1.5 text-xs font-bold">
                 Title
                 <input
+                  id="listing-title"
                   name="title"
                   defaultValue={editing?.title}
                   className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm font-medium outline-none focus:border-[#d8704b]"
@@ -1041,14 +1175,10 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Category
                   <select
+                    id="listing-category"
                     name="category"
                     defaultValue={editing?.category ?? 'fashion'}
-                    onChange={(event) =>
-                      updateSuggestion(
-                        event.target.value,
-                        String(new FormData(event.currentTarget.form!).get('condition') ?? 'good'),
-                      )
-                    }
+                    onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
                     className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
                   >
                     {Object.entries(categoryLabels)
@@ -1065,14 +1195,7 @@ export default function MarketplaceApp({
                   <select
                     name="condition"
                     defaultValue={editing?.condition ?? 'good'}
-                    onChange={(event) =>
-                      updateSuggestion(
-                        String(
-                          new FormData(event.currentTarget.form!).get('category') ?? 'fashion',
-                        ),
-                        event.target.value,
-                      )
-                    }
+                    onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
                     className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
                   >
                     {Object.entries(conditionLabels)
@@ -1082,6 +1205,44 @@ export default function MarketplaceApp({
                           {label}
                         </option>
                       ))}
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Original price
+                  <input
+                    name="originalPrice"
+                    defaultValue={editing?.originalPrice || ''}
+                    type="number"
+                    min="0"
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                    placeholder="$"
+                    onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Age in months
+                  <input
+                    name="productAgeMonths"
+                    defaultValue={editing?.productAgeMonths || ''}
+                    type="number"
+                    min="0"
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                    onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Demand
+                  <select
+                    name="demandLevel"
+                    defaultValue={editing?.demandLevel ?? 'medium'}
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-2 text-xs outline-none"
+                    onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
                   </select>
                 </label>
               </div>
@@ -1111,6 +1272,7 @@ export default function MarketplaceApp({
               <label className="grid gap-1.5 text-xs font-bold">
                 Description
                 <textarea
+                  id="listing-description"
                   name="description"
                   defaultValue={editing?.description}
                   rows={5}
@@ -1129,8 +1291,47 @@ export default function MarketplaceApp({
                     accept="image/*"
                     multiple
                     required
+                    onChange={(event) => analyzePrototypePhotos(event.target.files)}
                   />
                 </label>
+              )}
+              {!editing && (aiAnalyzing || aiSuggestion) && (
+                <div className="rounded-xl border border-[#d8704b]/25 bg-[#d8704b]/8 p-4">
+                  <div className="flex items-center gap-2">
+                    <Icon name="spark" className="size-4 text-[#d8704b]" />
+                    <p className="text-xs font-extrabold">AI-assisted listing prototype</p>
+                    <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
+                      simulated
+                    </span>
+                  </div>
+                  {aiAnalyzing ? (
+                    <p className="mt-3 text-xs text-[#52705e]">
+                      Analyzing visual clues, category, and likely item details…
+                    </p>
+                  ) : (
+                    aiSuggestion && (
+                      <>
+                        <dl className="mt-3 grid gap-1 text-[10px] text-[#52705e]">
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Title: </dt>
+                            <dd className="inline">{aiSuggestion.title}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Category: </dt>
+                            <dd className="inline">{categoryLabels[aiSuggestion.category]}</dd>
+                          </div>
+                        </dl>
+                        <button
+                          type="button"
+                          className="mt-3 text-xs font-bold text-[#d8704b]"
+                          onClick={applyAISuggestion}
+                        >
+                          Apply suggestions, then review
+                        </button>
+                      </>
+                    )
+                  )}
+                </div>
               )}
               <button
                 disabled={isPending}
@@ -1155,6 +1356,21 @@ export default function MarketplaceApp({
                 <p className="text-xs text-[#718078]">
                   @{currentUser.username} · {currentUser.location || 'Add your location'}
                 </p>
+                <button
+                  className={`mt-2 inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[9px] font-bold ${
+                    prototypeVerified
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-[#efb856]/25 text-[#8a5a0a]'
+                  }`}
+                  onClick={() => setPanel('verify')}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      prototypeVerified ? 'bg-emerald-500' : 'bg-[#efb856]'
+                    }`}
+                  />
+                  {prototypeVerified ? 'Identity verified' : 'Not verified — start prototype check'}
+                </button>
               </div>
               <button
                 className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
@@ -1163,6 +1379,42 @@ export default function MarketplaceApp({
                 Sign out
               </button>
             </div>
+            <details className="mt-6 rounded-xl border border-[#18392f]/10 p-4">
+              <summary className="text-sm font-bold">Manage profile information</summary>
+              <form
+                className="mt-4 grid gap-3 sm:grid-cols-2"
+                action={(data) => runAction(() => updateProfileAction(data))}
+              >
+                <label className="grid gap-1 text-[10px] font-bold">
+                  Display name
+                  <input
+                    className="h-10 rounded-lg border border-[#18392f]/12 px-3 text-xs"
+                    name="displayName"
+                    defaultValue={currentUser.displayName}
+                  />
+                </label>
+                <label className="grid gap-1 text-[10px] font-bold">
+                  Location
+                  <input
+                    className="h-10 rounded-lg border border-[#18392f]/12 px-3 text-xs"
+                    name="location"
+                    defaultValue={currentUser.location}
+                  />
+                </label>
+                <label className="grid gap-1 text-[10px] font-bold sm:col-span-2">
+                  Bio
+                  <textarea
+                    className="rounded-lg border border-[#18392f]/12 p-3 text-xs"
+                    name="bio"
+                    defaultValue={currentUser.bio}
+                    maxLength={240}
+                  />
+                </label>
+                <button className="justify-self-start rounded-lg bg-[#18392f] px-4 py-2 text-[10px] font-bold text-white">
+                  Save profile
+                </button>
+              </form>
+            </details>
             <div className="mt-7 grid gap-7 lg:grid-cols-2">
               <section>
                 <div className="mb-3 flex items-center justify-between">
@@ -1248,24 +1500,74 @@ export default function MarketplaceApp({
                         <p className="mt-1 text-[10px] capitalize text-[#718078]">
                           {transaction.status} · {transaction.fulfilment}
                         </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-[8px] font-bold uppercase text-emerald-800">
+                            Payment {transaction.paymentStatus}
+                          </span>
+                          {transaction.trackingNumber && (
+                            <span className="rounded-full bg-white px-2 py-1 text-[8px] font-bold">
+                              Tracking {transaction.trackingNumber}
+                            </span>
+                          )}
+                          {transaction.buyerConfirmedReceipt && (
+                            <span className="rounded-full bg-[#efb856]/30 px-2 py-1 text-[8px] font-bold">
+                              Receipt confirmed
+                            </span>
+                          )}
+                        </div>
                         {transaction.status !== 'completed' ? (
-                          <form
-                            className="mt-2 flex gap-2"
-                            action={(data) => runAction(() => updateTransactionAction(data))}
-                          >
-                            <input type="hidden" name="transactionId" value={transaction.id} />
-                            <select
-                              className="min-w-0 flex-1 rounded-lg bg-white px-2 py-1.5 text-[10px]"
-                              name="status"
-                              defaultValue={transaction.status}
+                          <details className="mt-2">
+                            <summary className="text-[10px] font-bold text-[#d8704b]">
+                              Manage delivery or pickup
+                            </summary>
+                            <form
+                              className="mt-2 grid grid-cols-2 gap-2"
+                              action={(data) => runAction(() => updateTransactionAction(data))}
                             >
-                              <option value="scheduled">Scheduled</option>
-                              <option value="in-transit">In transit</option>
-                              <option value="completed">Completed</option>
-                              <option value="cancelled">Cancelled</option>
-                            </select>
-                            <button className="text-[10px] font-bold text-[#d8704b]">Update</button>
-                          </form>
+                              <input type="hidden" name="transactionId" value={transaction.id} />
+                              <select
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="status"
+                                defaultValue={transaction.status}
+                              >
+                                <option value="scheduled">Scheduled</option>
+                                <option value="in-transit">In transit</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="courierService"
+                                defaultValue={transaction.courierService}
+                                placeholder="Courier service"
+                              />
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="trackingNumber"
+                                defaultValue={transaction.trackingNumber}
+                                placeholder="Tracking number"
+                              />
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="pickupDetails"
+                                defaultValue={transaction.pickupDetails}
+                                placeholder="Pickup place/time"
+                              />
+                              <input
+                                className="col-span-2 rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="trackingNote"
+                                defaultValue={transaction.trackingNote}
+                                placeholder="Latest handover update"
+                              />
+                              <label className="col-span-2 flex items-center gap-2 text-[9px]">
+                                <input type="checkbox" name="confirmReceipt" value="true" />
+                                Buyer confirms the item has been received
+                              </label>
+                              <button className="col-span-2 justify-self-start text-[10px] font-bold text-[#d8704b]">
+                                Save handover status
+                              </button>
+                            </form>
+                          </details>
                         ) : (
                           <details className="mt-2">
                             <summary className="text-[10px] font-bold text-[#d8704b]">
@@ -1339,6 +1641,10 @@ export default function MarketplaceApp({
                   <button
                     className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-4 text-left"
                     key={conversation.id}
+                    onClick={() => {
+                      setActiveChat(conversation)
+                      setPanel('chat')
+                    }}
                   >
                     <span className="grid size-11 place-items-center rounded-full bg-[#52705e] text-sm font-bold text-white">
                       {conversation.participant[0]}
@@ -1359,9 +1665,294 @@ export default function MarketplaceApp({
                   <p className="mt-1 text-xs text-[#718078]">
                     Ask a seller a question to start a conversation.
                   </p>
+                  <button
+                    className="mt-4 text-xs font-bold text-[#d8704b]"
+                    onClick={() => {
+                      setActiveChat({
+                        id: 'prototype',
+                        participant: 'Theo Green',
+                        listingTitle: 'Mid-century lounge chair',
+                        lastMessageAt: new Date().toISOString(),
+                      })
+                      setPanel('chat')
+                    }}
+                  >
+                    Open prototype conversation
+                  </button>
                 </div>
               )}
             </div>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'chat' && activeChat && (
+        <Sheet title={`Chat with ${activeChat.participant}`} onClose={() => setPanel('inbox')}>
+          <div className="flex min-h-[34rem] flex-col p-6 sm:p-8">
+            <div className="border-b border-[#18392f]/10 pb-4">
+              <p className="text-sm font-bold">{activeChat.participant}</p>
+              <p className="mt-1 text-[10px] text-[#718078]">{activeChat.listingTitle}</p>
+            </div>
+            <div className="flex flex-1 flex-col justify-end gap-3 py-6">
+              <div className="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-[#18392f] px-4 py-3 text-xs leading-5 text-white">
+                Hi! Is this still available, and would you consider an offer?
+              </div>
+              {chatMessages.map((message, index) => (
+                <div
+                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-xs leading-5 ${
+                    message.from === 'buyer'
+                      ? 'self-end rounded-br-sm bg-[#18392f] text-white'
+                      : 'rounded-bl-sm bg-[#f4efe5]'
+                  }`}
+                  key={`${message.from}-${index}`}
+                >
+                  {message.text}
+                </div>
+              ))}
+            </div>
+            <form
+              className="flex gap-2 border-t border-[#18392f]/10 pt-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const input = event.currentTarget.elements.namedItem('chatText') as HTMLInputElement
+                const value = input.value.trim()
+                if (!value) return
+                setChatMessages((current) => [...current, { from: 'buyer', text: value }])
+                input.value = ''
+                setToast('Prototype message sent.')
+              }}
+            >
+              <input
+                className="min-w-0 flex-1 rounded-xl border border-[#18392f]/12 px-4 text-xs outline-none"
+                name="chatText"
+                placeholder="Write a message or negotiate…"
+              />
+              <button
+                className="grid size-11 place-items-center rounded-xl bg-[#d8704b] text-white"
+                aria-label="Send message"
+              >
+                <Icon name="send" className="size-4" />
+              </button>
+            </form>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'verify' && currentUser && (
+        <Sheet title="Account verification" onClose={() => setPanel('account')}>
+          <div className="p-7 sm:p-10">
+            <span className="inline-flex rounded-full bg-[#efb856]/25 px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#8a5a0a]">
+              Prototype verification
+            </span>
+            {verificationStep === 'intro' && (
+              <>
+                <h2 className="mt-4 font-serif text-4xl">Build trust with buyers.</h2>
+                <p className="mt-3 text-sm leading-7 text-[#52705e]">
+                  This prototype demonstrates a supported identity-check flow. No document is
+                  uploaded or retained.
+                </p>
+                <div className="mt-6 grid gap-3">
+                  {[
+                    ['Email confirmed', 'Complete'],
+                    ['Phone number', 'Complete'],
+                    ['Identity document', 'Ready to check'],
+                  ].map(([label, status]) => (
+                    <div
+                      className="flex items-center justify-between rounded-xl bg-[#f4efe5] p-4"
+                      key={label}
+                    >
+                      <span className="text-xs font-bold">{label}</span>
+                      <span className="text-[10px] text-[#52705e]">{status}</span>
+                    </div>
+                  ))}
+                </div>
+                <label className="mt-5 grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
+                  Select an identity image
+                  <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
+                </label>
+                <button
+                  className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white"
+                  onClick={() => {
+                    setVerificationStep('checking')
+                    window.setTimeout(() => {
+                      setVerificationStep('verified')
+                      setPrototypeVerified(true)
+                    }, 1400)
+                  }}
+                >
+                  Run prototype verification
+                </button>
+              </>
+            )}
+            {verificationStep === 'checking' && (
+              <div className="grid min-h-72 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-14 animate-pulse place-items-center rounded-full bg-[#efb856]">
+                    <Icon name="spark" />
+                  </span>
+                  <h2 className="mt-5 font-serif text-3xl">Checking your details…</h2>
+                  <p className="mt-2 text-xs text-[#718078]">
+                    Simulating document and account checks.
+                  </p>
+                </div>
+              </div>
+            )}
+            {verificationStep === 'verified' && (
+              <div className="grid min-h-72 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700">
+                    ✓
+                  </span>
+                  <h2 className="mt-5 font-serif text-4xl">Verification complete.</h2>
+                  <p className="mt-3 text-sm text-[#52705e]">
+                    Your prototype profile now displays verified status.
+                  </p>
+                  <button
+                    className="mt-6 rounded-xl bg-[#18392f] px-5 py-3 text-xs font-bold text-white"
+                    onClick={() => setPanel('account')}
+                  >
+                    Return to profile
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'payment' && checkoutItem && (
+        <Sheet
+          title="Prototype checkout"
+          onClose={() => {
+            setPanel(null)
+            setCheckoutItem(null)
+          }}
+        >
+          <div className="p-7 sm:p-10">
+            {paymentStep === 'form' && (
+              <>
+                <div className="rounded-xl bg-[#efb856]/25 px-3 py-2 text-[10px] font-bold text-[#8a5a0a]">
+                  Prototype only — no card is charged and no real payment is processed.
+                </div>
+                <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+                  Secure checkout preview
+                </p>
+                <div className="mt-3 flex items-center justify-between gap-4 border-b border-[#18392f]/10 pb-5">
+                  <div>
+                    <h2 className="font-serif text-3xl">{checkoutItem.title}</h2>
+                    <p className="mt-1 text-xs text-[#718078]">
+                      Sold by {checkoutItem.seller.displayName}
+                    </p>
+                  </div>
+                  <strong className="font-serif text-3xl">${checkoutItem.price}</strong>
+                </div>
+                <form
+                  className="mt-6 grid gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const data = new FormData(event.currentTarget)
+                    setPaymentStep('processing')
+                    startTransition(async () => {
+                      const result = await createPrototypePaymentAction(data)
+                      finish(result)
+                      setPaymentStep(result.ok ? 'success' : 'form')
+                    })
+                  }}
+                >
+                  <input type="hidden" name="listingId" value={checkoutItem.id} />
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Cardholder name
+                    <input
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      required
+                      placeholder="Alex Morgan"
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Prototype card number
+                    <input
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      required
+                      inputMode="numeric"
+                      defaultValue="4242 4242 4242 4242"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      aria-label="Expiry date"
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      required
+                      defaultValue="12/30"
+                    />
+                    <input
+                      aria-label="Security code"
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      required
+                      defaultValue="123"
+                    />
+                  </div>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Handover method
+                    <select
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="fulfilment"
+                    >
+                      <option value="meetup">Meet-up / pickup</option>
+                      <option value="delivery">Local delivery</option>
+                      <option value="shipping">Shipping</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Pickup or delivery note
+                    <textarea
+                      className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
+                      name="pickupDetails"
+                      placeholder="Preferred location, timing, or delivery note"
+                    />
+                  </label>
+                  <button className="mt-2 min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white">
+                    Pay ${checkoutItem.price} in prototype
+                  </button>
+                </form>
+              </>
+            )}
+            {paymentStep === 'processing' && (
+              <div className="grid min-h-96 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-14 animate-pulse place-items-center rounded-full bg-[#efb856]">
+                    <Icon name="spark" />
+                  </span>
+                  <h2 className="mt-5 font-serif text-3xl">Simulating payment…</h2>
+                  <p className="mt-2 text-xs text-[#718078]">No funds are being moved.</p>
+                </div>
+              </div>
+            )}
+            {paymentStep === 'success' && (
+              <div className="grid min-h-96 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700">
+                    ✓
+                  </span>
+                  <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-700">
+                    Prototype payment successful
+                  </p>
+                  <h2 className="mt-2 font-serif text-4xl">Your handover is ready to arrange.</h2>
+                  <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#52705e]">
+                    The transaction now appears in history, where delivery, tracking, receipt, and
+                    review states can be demonstrated.
+                  </p>
+                  <button
+                    className="mt-6 rounded-xl bg-[#18392f] px-5 py-3 text-xs font-bold text-white"
+                    onClick={() => {
+                      setPanel('account')
+                      setCheckoutItem(null)
+                    }}
+                  >
+                    View transaction
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </Sheet>
       )}

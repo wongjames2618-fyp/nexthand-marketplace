@@ -33,6 +33,25 @@ export const Users: CollectionConfig = {
     { name: 'bio', type: 'textarea', maxLength: 240 },
     { name: 'location', type: 'text', maxLength: 80 },
     {
+      name: 'verificationStatus',
+      type: 'select',
+      options: ['unverified', 'pending', 'verified'],
+      defaultValue: 'unverified',
+      saveToJWT: true,
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'verificationMethod',
+      type: 'select',
+      options: ['email', 'phone', 'identity'],
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'verifiedAt',
+      type: 'date',
+      access: { create: () => false, update: () => false },
+    },
+    {
       name: 'accountStatus',
       type: 'select',
       options: ['active', 'suspended'],

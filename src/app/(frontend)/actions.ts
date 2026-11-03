@@ -106,6 +106,10 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
   const category = text(formData, 'category', 30)
   const condition = text(formData, 'condition', 30)
   const price = Number(formData.get('price'))
+  const originalPrice = Number(formData.get('originalPrice')) || undefined
+  const productAgeMonths = Number(formData.get('productAgeMonths')) || undefined
+  const demandLevel = text(formData, 'demandLevel', 20)
+  const aiAssisted = formData.get('aiAssisted') === 'true'
   const files = formData
     .getAll('images')
     .filter((entry): entry is File => entry instanceof File && entry.size > 0)
@@ -168,6 +172,12 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
           | 'other',
         condition: condition as 'new' | 'like-new' | 'good' | 'fair',
         price,
+        originalPrice,
+        productAgeMonths,
+        demandLevel: ['low', 'medium', 'high'].includes(demandLevel)
+          ? (demandLevel as 'low' | 'medium' | 'high')
+          : 'medium',
+        aiAssisted,
         images: imageIds,
         deliveryOptions: ['meetup'],
         status: 'active',
@@ -423,11 +433,98 @@ export async function updateTransactionAction(formData: FormData): Promise<Actio
       data: {
         status: status as 'scheduled' | 'in-transit' | 'completed' | 'cancelled',
         completedAt: status === 'completed' ? new Date().toISOString() : undefined,
+        courierService: text(formData, 'courierService', 100) || undefined,
+        trackingNumber: text(formData, 'trackingNumber', 120) || undefined,
+        pickupDetails: text(formData, 'pickupDetails', 500) || undefined,
+        trackingNote: text(formData, 'trackingNote', 500) || undefined,
+        buyerConfirmedReceipt: formData.get('confirmReceipt') === 'true' || undefined,
+        receiptConfirmedAt:
+          formData.get('confirmReceipt') === 'true' ? new Date().toISOString() : undefined,
       },
     })
     return { ok: true, message: 'Transaction status updated.' }
   } catch {
     return { ok: false, message: 'Unable to update this transaction.' }
+  }
+}
+
+export async function createPrototypePaymentAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to continue to checkout.' }
+  const listingId = text(formData, 'listingId', 100)
+  const fulfilment = text(formData, 'fulfilment', 20)
+  if (!listingId || !['meetup', 'delivery', 'shipping'].includes(fulfilment)) {
+    return { ok: false, message: 'Choose a delivery or pickup method.' }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    const listing = await payload.findByID({
+      collection: 'listings',
+      id: listingId,
+      overrideAccess: false,
+      user,
+      depth: 0,
+    })
+    const seller =
+      typeof listing.seller === 'object' ? String(listing.seller.id) : String(listing.seller)
+    const transaction = await payload.create({
+      collection: 'transactions',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        listing: listingId,
+        buyer: user.id,
+        seller,
+        agreedPrice: listing.price,
+        paymentStatus: 'paid',
+        paymentMethod: 'prototype-card',
+        fulfilment: fulfilment as 'meetup' | 'delivery' | 'shipping',
+        status: 'agreed',
+        pickupDetails: text(formData, 'pickupDetails', 500) || undefined,
+      },
+    })
+    await payload.create({
+      collection: 'notifications',
+      draft: false,
+      overrideAccess: true,
+      data: {
+        recipient: seller,
+        type: 'transaction',
+        title: 'Prototype payment completed',
+        body: `${listing.title} has a new prototype transaction.`,
+        listing: listingId,
+      },
+    })
+    return {
+      ok: true,
+      message: `Prototype payment successful. Transaction ${String(transaction.id).slice(0, 8)} created.`,
+    }
+  } catch {
+    return { ok: false, message: 'Unable to complete the prototype checkout.' }
+  }
+}
+
+export async function updateProfileAction(formData: FormData): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) return { ok: false, message: 'Sign in to update your profile.' }
+  const displayName = text(formData, 'displayName', 60)
+  const bio = text(formData, 'bio', 240)
+  const location = text(formData, 'location', 80)
+  if (displayName.length < 2) return { ok: false, message: 'Enter your display name.' }
+  try {
+    const payload = await getPayload({ config })
+    await payload.update({
+      collection: 'users',
+      id: user.id,
+      overrideAccess: false,
+      user,
+      data: { displayName, bio, location },
+    })
+    return { ok: true, message: 'Profile updated.' }
+  } catch {
+    return { ok: false, message: 'Unable to update your profile.' }
   }
 }
 

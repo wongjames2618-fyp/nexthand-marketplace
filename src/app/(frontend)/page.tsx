@@ -48,6 +48,9 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
     condition: String(doc.condition ?? 'good'),
     location: String(doc.location ?? ''),
     price: Number(doc.price) || 0,
+    originalPrice: Number(doc.originalPrice) || 0,
+    productAgeMonths: Number(doc.productAgeMonths) || 0,
+    demandLevel: String(doc.demandLevel ?? 'medium'),
     status: String(doc.status ?? 'active'),
     images,
     suggestedLow: Number(suggested?.low) || 0,
@@ -59,6 +62,7 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
       location: String(seller?.location ?? ''),
       rating: Number(seller?.rating) || 0,
       reviewCount: Number(seller?.reviewCount) || 0,
+      verificationStatus: String(seller?.verificationStatus ?? 'unverified'),
     },
     createdAt: String(doc.createdAt ?? ''),
   }
@@ -132,6 +136,12 @@ export default async function HomePage() {
       status: transaction.status,
       price: transaction.agreedPrice,
       fulfilment: transaction.fulfilment,
+      paymentStatus: transaction.paymentStatus ?? 'paid',
+      courierService: transaction.courierService ?? '',
+      trackingNumber: transaction.trackingNumber ?? '',
+      pickupDetails: transaction.pickupDetails ?? '',
+      trackingNote: transaction.trackingNote ?? '',
+      buyerConfirmedReceipt: Boolean(transaction.buyerConfirmedReceipt),
       listingTitle:
         typeof transaction.listing === 'object'
           ? transaction.listing.title
@@ -164,6 +174,8 @@ export default async function HomePage() {
         displayName: user.displayName,
         username: user.username,
         location: user.location ?? '',
+        bio: user.bio ?? '',
+        verificationStatus: user.verificationStatus ?? 'unverified',
       }
     : null
 

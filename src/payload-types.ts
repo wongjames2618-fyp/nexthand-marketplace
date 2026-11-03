@@ -224,6 +224,9 @@ export interface User {
   avatar?: (string | null) | Media;
   bio?: string | null;
   location?: string | null;
+  verificationStatus?: ('unverified' | 'pending' | 'verified') | null;
+  verificationMethod?: ('email' | 'phone' | 'identity') | null;
+  verifiedAt?: string | null;
   accountStatus: 'active' | 'suspended';
   rating?: number | null;
   reviewCount?: number | null;
@@ -394,6 +397,10 @@ export interface Listing {
   condition: 'new' | 'like-new' | 'good' | 'fair';
   brand?: string | null;
   size?: string | null;
+  originalPrice?: number | null;
+  productAgeMonths?: number | null;
+  demandLevel?: ('low' | 'medium' | 'high') | null;
+  aiAssisted?: boolean | null;
   price: number;
   suggestedPrice?: {
     low?: number | null;
@@ -557,10 +564,17 @@ export interface Transaction {
   buyer: string | User;
   seller: string | User;
   agreedPrice: number;
+  paymentStatus?: ('pending' | 'paid' | 'refunded') | null;
+  paymentMethod?: 'prototype-card' | null;
   fulfilment: 'meetup' | 'delivery' | 'shipping';
   status: 'agreed' | 'scheduled' | 'in-transit' | 'completed' | 'cancelled';
   scheduledFor?: string | null;
+  courierService?: string | null;
+  trackingNumber?: string | null;
+  pickupDetails?: string | null;
   trackingNote?: string | null;
+  buyerConfirmedReceipt?: boolean | null;
+  receiptConfirmedAt?: string | null;
   completedAt?: string | null;
   createdBy?:
     | ({
@@ -903,6 +917,9 @@ export interface UsersSelect<T extends boolean = true> {
   avatar?: T;
   bio?: T;
   location?: T;
+  verificationStatus?: T;
+  verificationMethod?: T;
+  verifiedAt?: T;
   accountStatus?: T;
   rating?: T;
   reviewCount?: T;
@@ -1005,6 +1022,10 @@ export interface ListingsSelect<T extends boolean = true> {
   condition?: T;
   brand?: T;
   size?: T;
+  originalPrice?: T;
+  productAgeMonths?: T;
+  demandLevel?: T;
+  aiAssisted?: T;
   price?: T;
   suggestedPrice?:
     | T
@@ -1085,10 +1106,17 @@ export interface TransactionsSelect<T extends boolean = true> {
   buyer?: T;
   seller?: T;
   agreedPrice?: T;
+  paymentStatus?: T;
+  paymentMethod?: T;
   fulfilment?: T;
   status?: T;
   scheduledFor?: T;
+  courierService?: T;
+  trackingNumber?: T;
+  pickupDetails?: T;
   trackingNote?: T;
+  buyerConfirmedReceipt?: T;
+  receiptConfirmedAt?: T;
   completedAt?: T;
   createdBy?: T;
   updatedBy?: T;

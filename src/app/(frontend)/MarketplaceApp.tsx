@@ -103,6 +103,7 @@ type IconName =
   | 'chevron'
   | 'close'
   | 'filter'
+  | 'flag'
   | 'grid'
   | 'heart'
   | 'home'
@@ -132,6 +133,7 @@ function Icon({
     chevron: <path d="m9 18 6-6-6-6" />,
     close: <path d="m6 6 12 12M18 6 6 18" />,
     filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+    flag: <path d="M6 21V4m0 1h10l-2 3 2 3H6" />,
     grid: (
       <>
         <rect x="4" y="4" width="6" height="6" rx="1" />
@@ -365,6 +367,7 @@ export default function MarketplaceApp({
   const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
   const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
   const [safetyOpen, setSafetyOpen] = useState(false)
+  const [feedMoreOpen, setFeedMoreOpen] = useState<string | null>(null)
 
   const filtered = useMemo(
     () =>
@@ -811,13 +814,33 @@ export default function MarketplaceApp({
                         </span>
                         Share
                       </button>
-                      <button
-                        className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md"
-                        onClick={() => setSelected(listing)}
-                        aria-label="More options"
-                      >
-                        <Icon name="more" />
-                      </button>
+                      <div className="relative">
+                        <button
+                          className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md"
+                          onClick={() =>
+                            setFeedMoreOpen((current) =>
+                              current === listing.id ? null : listing.id,
+                            )
+                          }
+                          aria-expanded={feedMoreOpen === listing.id}
+                          aria-label="More options"
+                        >
+                          <Icon name="more" />
+                        </button>
+                        {feedMoreOpen === listing.id && (
+                          <button
+                            className="absolute bottom-0 right-14 flex min-h-11 items-center gap-2 rounded-xl bg-[#fffdf7] px-4 text-xs font-bold text-[#b84235] shadow-xl ring-1 ring-black/5"
+                            onClick={() => {
+                              setFeedMoreOpen(null)
+                              setSelected(listing)
+                              setSafetyOpen(true)
+                            }}
+                          >
+                            <Icon name="flag" className="size-4" />
+                            Report
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="absolute right-4 top-4 rounded-full bg-black/30 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur-md">

@@ -322,7 +322,7 @@ export async function createOfferAction(formData: FormData): Promise<ActionResul
         recipient: sellerId,
         type: 'offer',
         title: 'New offer received',
-        body: `Someone offered $${Math.round(amount)} for ${listing.title}.`,
+        body: `Someone offered RM ${Math.round(amount)} for ${listing.title}.`,
         listing: listingId,
       },
     })

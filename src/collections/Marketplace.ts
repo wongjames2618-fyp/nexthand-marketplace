@@ -68,6 +68,18 @@ const approvedSeller: Access = async ({ req }) => {
   return profile.docs.length > 0
 }
 
+const readPublicSellerProfile: Access = ({ req }) => {
+  if (req.user?.collection === 'admins') return true
+  if (isAppUser(req.user)) {
+    const visible: Where[] = [
+      { status: { equals: 'approved' } },
+      { user: { equals: req.user!.id } },
+    ]
+    return { or: visible } as Where
+  }
+  return { status: { equals: 'approved' } } as Where
+}
+
 export const SellerProfiles: CollectionConfig = {
   slug: 'seller-profiles',
   admin: {
@@ -77,7 +89,7 @@ export const SellerProfiles: CollectionConfig = {
   },
   access: {
     create: appUserOnly,
-    read: ownDocument('user'),
+    read: readPublicSellerProfile,
     update: ownDocument('user'),
     delete: ownDocument('user'),
   },
@@ -136,12 +148,31 @@ export const SellerProfiles: CollectionConfig = {
       required: true,
       maxLength: 600,
       label: 'Proof of previous selling or item ownership',
+      access: {
+        read: ({ req, doc }) =>
+          req.user?.collection === 'admins' ||
+          (isAppUser(req.user) && relationID(doc?.user) === String(req.user!.id)),
+      },
     },
-    { name: 'proofImage', type: 'upload', relationTo: 'media' },
+    {
+      name: 'proofImage',
+      type: 'upload',
+      relationTo: 'media',
+      access: {
+        read: ({ req, doc }) =>
+          req.user?.collection === 'admins' ||
+          (isAppUser(req.user) && relationID(doc?.user) === String(req.user!.id)),
+      },
+    },
     {
       name: 'policiesAccepted',
       type: 'checkbox',
       required: true,
+      access: {
+        read: ({ req, doc }) =>
+          req.user?.collection === 'admins' ||
+          (isAppUser(req.user) && relationID(doc?.user) === String(req.user!.id)),
+      },
     },
     {
       name: 'status',
@@ -154,7 +185,13 @@ export const SellerProfiles: CollectionConfig = {
     {
       name: 'reviewNote',
       type: 'text',
-      access: { create: () => false, update: () => false },
+      access: {
+        create: () => false,
+        read: ({ req, doc }) =>
+          req.user?.collection === 'admins' ||
+          (isAppUser(req.user) && relationID(doc?.user) === String(req.user!.id)),
+        update: () => false,
+      },
     },
   ],
   timestamps: true,

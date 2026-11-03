@@ -2,15 +2,7 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-  type FormEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import {
   blockUserAction,
   continueAsDemoAction,
@@ -22,7 +14,6 @@ import {
   manageListingAction,
   reportListingAction,
   signupAction,
-  startConversationAction,
   submitSellerIdentityAction,
   submitReviewAction,
   toggleFavoriteAction,
@@ -56,6 +47,12 @@ export type ListingCard = {
     rating: number
     reviewCount: number
     verificationStatus: string
+    sellerName: string
+    experience: string
+    yearsSelling: number
+    categories: string[]
+    sellingStory: string
+    sellerSince: string
   }
   createdAt: string
 }
@@ -250,10 +247,12 @@ function SideDrawer({
   children,
   title,
   onClose,
+  wide = false,
 }: {
   children: ReactNode
   title: string
   onClose: () => void
+  wide?: boolean
 }) {
   return (
     <div className="fixed inset-0 z-50 bg-[#0c1f19]/35 backdrop-blur-[2px]">
@@ -264,7 +263,9 @@ function SideDrawer({
       />
       <aside
         aria-label={title}
-        className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-[#fffdf7] shadow-[-1.5rem_0_4rem_rgba(12,31,25,0.2)]"
+        className={`absolute inset-y-0 right-0 flex w-full flex-col bg-[#fffdf7] shadow-[-1.5rem_0_4rem_rgba(12,31,25,0.2)] ${
+          wide ? 'max-w-3xl' : 'max-w-md'
+        }`}
       >
         <header className="flex h-[4.75rem] items-center justify-between border-b border-[#18392f]/10 px-6">
           <div className="flex items-center gap-2">
@@ -314,6 +315,7 @@ export default function MarketplaceApp({
   const [isPending, startTransition] = useTransition()
   const [currentUser, setCurrentUser] = useState(initialUser)
   const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
   const demoSessionAttempted = useRef(false)
   const [mode, setMode] = useState<'feed' | 'market'>('feed')
   const [query, setQuery] = useState('')
@@ -328,6 +330,8 @@ export default function MarketplaceApp({
     | 'seller'
     | 'account'
     | 'payments'
+    | 'saved'
+    | 'notifications'
     | 'inbox'
     | 'payment'
     | 'verify'
@@ -359,6 +363,8 @@ export default function MarketplaceApp({
   ])
   const [shareItem, setShareItem] = useState<ListingCard | null>(null)
   const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
+  const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
+  const [safetyOpen, setSafetyOpen] = useState(false)
 
   const filtered = useMemo(
     () =>
@@ -389,11 +395,14 @@ export default function MarketplaceApp({
   }, [listings, currentUser?.id])
 
   useEffect(() => {
-    if (initialUser) setCurrentUser(initialUser)
+    const signedOut = window.localStorage.getItem('nexthand-explicit-signout') === 'true'
+    setExplicitlySignedOut(signedOut)
+    if (signedOut) setCurrentUser(null)
+    else if (initialUser) setCurrentUser(initialUser)
   }, [initialUser])
 
   useEffect(() => {
-    if (initialUser || demoSessionAttempted.current) return
+    if (initialUser || explicitlySignedOut || demoSessionAttempted.current) return
     demoSessionAttempted.current = true
     startTransition(async () => {
       const result = await continueAsDemoAction()
@@ -404,7 +413,7 @@ export default function MarketplaceApp({
         router.refresh()
       }
     })
-  }, [initialUser, router])
+  }, [explicitlySignedOut, initialUser, router])
 
   useEffect(() => {
     const slug = new URLSearchParams(window.location.search).get('item')
@@ -427,14 +436,21 @@ export default function MarketplaceApp({
   }
 
   function requireAccount(
-    nextPanel?: 'sell' | 'seller' | 'payments' | 'inbox' | 'account',
+    nextPanel?: 'sell' | 'seller' | 'payments' | 'saved' | 'notifications' | 'inbox' | 'account',
     onReady?: () => void,
   ) {
     if (!currentUser) {
+      if (explicitlySignedOut) {
+        setAuthMode('login')
+        setPanel('auth')
+        return false
+      }
       startTransition(async () => {
         const result = await continueAsDemoAction()
         if (result.ok && result.user) {
           setCurrentUser(result.user)
+          setExplicitlySignedOut(false)
+          window.localStorage.removeItem('nexthand-explicit-signout')
           setToast(result.message)
           if (nextPanel) setPanel(nextPanel)
           onReady?.()
@@ -649,6 +665,13 @@ export default function MarketplaceApp({
 
           <button
             className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('saved')}
+            aria-label="View saved products"
+          >
+            <Icon name="heart" className="size-[1.15rem]" filled={saved.size > 0} />
+          </button>
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
             onClick={() => requireAccount('inbox')}
             aria-label="Open chat"
           >
@@ -656,7 +679,7 @@ export default function MarketplaceApp({
           </button>
           <button
             className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
-            onClick={() => requireAccount('account')}
+            onClick={() => requireAccount('notifications')}
             aria-label="Notifications"
           >
             <Icon name="bell" className="size-[1.15rem]" />
@@ -732,7 +755,7 @@ export default function MarketplaceApp({
                       </p>
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <strong className="font-serif text-3xl font-normal">
-                          ${listing.price}
+                          RM {listing.price}
                         </strong>
                         <span className="h-5 w-px bg-white/25" />
                         <span className="flex items-center gap-1.5 text-xs text-white/80">
@@ -742,7 +765,10 @@ export default function MarketplaceApp({
                       </div>
                       <button
                         className="mt-5 flex items-center gap-2 text-sm font-bold"
-                        onClick={() => setSelected(listing)}
+                        onClick={() => {
+                          setSelected(listing)
+                          setSafetyOpen(true)
+                        }}
                       >
                         <span className="grid size-8 place-items-center rounded-full bg-[#d8704b] text-xs">
                           {listing.seller.displayName.slice(0, 1)}
@@ -859,7 +885,7 @@ export default function MarketplaceApp({
                 </select>
               </label>
               <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
-                Price up to <span className="float-right text-[#d8704b]">${maxPrice}</span>
+                Price up to <span className="float-right text-[#d8704b]">RM {maxPrice}</span>
                 <input
                   aria-label="Maximum price"
                   className="mt-4 w-full accent-[#d8704b]"
@@ -874,7 +900,7 @@ export default function MarketplaceApp({
               <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
                 Location
                 <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#f4efe5] px-3 py-2.5 font-medium text-[#52705e]">
-                  <Icon name="map" className="size-4" /> Within 25 miles
+                  <Icon name="map" className="size-4" /> Malaysia · within 25 km
                 </div>
               </label>
               <button
@@ -934,7 +960,7 @@ export default function MarketplaceApp({
                         <p className="truncate text-xs font-semibold">{listing.title}</p>
                         <div className="mt-1 flex items-baseline justify-between gap-2">
                           <strong className="font-serif text-xl font-normal">
-                            ${listing.price}
+                            RM {listing.price}
                           </strong>
                           <span className="truncate text-[10px] text-[#718078]">
                             {listing.location.split(',')[0]}
@@ -1007,7 +1033,14 @@ export default function MarketplaceApp({
       </nav>
 
       {selected && (
-        <Sheet title={selected.title} onClose={() => setSelected(null)} wide>
+        <SideDrawer
+          title={selected.title}
+          onClose={() => {
+            setSelected(null)
+            setSafetyOpen(false)
+          }}
+          wide
+        >
           <div className="grid md:grid-cols-[1.08fr_0.92fr]">
             <div className="relative min-h-[24rem] bg-[#e8e0d4] md:min-h-[42rem]">
               {selected.images[0] ? (
@@ -1035,19 +1068,31 @@ export default function MarketplaceApp({
               </div>
               <h2 className="mt-3 pr-10 font-serif text-4xl leading-none">{selected.title}</h2>
               <div className="mt-4 flex items-center justify-between gap-4">
-                <p className="font-serif text-3xl">${selected.price}</p>
-                <button
-                  className="flex items-center gap-2 rounded-xl border border-[#18392f]/12 px-3 py-2 text-[10px] font-bold"
-                  onClick={() => {
-                    setShareItem(selected)
-                    setShareRecipients(new Set())
-                  }}
-                >
-                  <Icon name="share" className="size-4" /> Share
-                </button>
+                <p className="font-serif text-3xl">RM {selected.price}</p>
+                <div className="flex gap-2">
+                  <button
+                    className="flex items-center gap-2 rounded-xl border border-[#18392f]/12 px-3 py-2 text-[10px] font-bold"
+                    onClick={() => {
+                      setShareItem(selected)
+                      setShareRecipients(new Set())
+                    }}
+                  >
+                    <Icon name="share" className="size-4" /> Share
+                  </button>
+                  <button
+                    className="grid size-9 place-items-center rounded-xl border border-[#18392f]/12"
+                    onClick={() => setSafetyOpen((current) => !current)}
+                    aria-label="Report or block"
+                  >
+                    <Icon name="more" className="size-4" />
+                  </button>
+                </div>
               </div>
               <p className="mt-5 text-sm leading-7 text-[#52705e]">{selected.description}</p>
-              <div className="mt-6 flex items-center gap-3 border-y border-[#18392f]/10 py-4">
+              <button
+                className="mt-6 flex w-full items-center gap-3 border-y border-[#18392f]/10 py-4 text-left"
+                onClick={() => setViewSeller(selected.seller)}
+              >
                 <span className="grid size-11 place-items-center rounded-full bg-[#efb856] text-sm font-extrabold">
                   {selected.seller.displayName[0]}
                 </span>
@@ -1060,7 +1105,7 @@ export default function MarketplaceApp({
                 <span className="text-xs font-bold">
                   {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
                 </span>
-              </div>
+              </button>
               <div className="mt-3 flex items-center gap-2 text-[10px] font-bold">
                 <span
                   className={`size-2 rounded-full ${
@@ -1090,9 +1135,21 @@ export default function MarketplaceApp({
                 </button>
                 <button
                   className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
-                  onClick={() => requireAccount()}
+                  onClick={() => {
+                    const openChat = () => {
+                      setActiveChat({
+                        id: `product-${selected.id}`,
+                        participant: selected.seller.displayName,
+                        listingTitle: selected.title,
+                        lastMessageAt: new Date().toISOString(),
+                      })
+                      setSelected(null)
+                      setPanel('chat')
+                    }
+                    requireAccount(undefined, openChat)
+                  }}
                 >
-                  <Icon name="send" className="size-4" /> Make offer
+                  <Icon name="message" className="size-4" /> Chat
                 </button>
                 <button
                   className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#18392f]/15 text-xs font-bold"
@@ -1110,11 +1167,20 @@ export default function MarketplaceApp({
                 }}
               >
                 <input type="hidden" name="listingId" value={selected.id} />
-                <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
-                  Your offer
-                </label>
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
+                    Your offer
+                  </label>
+                  <span className="text-[9px] text-[#718078]">
+                    Suggested RM {selected.suggestedLow}–RM {selected.suggestedHigh}
+                  </span>
+                </div>
+                <p className="mt-2 text-[10px] leading-4 text-[#718078]">
+                  Based on {conditionLabels[selected.condition].toLowerCase()} condition and recent
+                  market estimates. Offers near this range are more likely to be accepted.
+                </p>
                 <div className="mt-2 flex gap-2">
-                  <span className="grid h-11 place-items-center font-serif text-xl">$</span>
+                  <span className="grid h-11 place-items-center text-xs font-bold">RM</span>
                   <input
                     className="min-w-0 flex-1 rounded-lg border border-[#18392f]/10 bg-white px-3 text-sm outline-none"
                     name="amount"
@@ -1126,73 +1192,153 @@ export default function MarketplaceApp({
                     disabled={isPending}
                     className="rounded-lg bg-[#d8704b] px-4 text-xs font-bold text-white"
                   >
-                    Send
+                    Send offer
                   </button>
                 </div>
               </form>
-              <form
-                className="mt-3 flex gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (!requireAccount()) return
-                  runAction(() => startConversationAction(new FormData(event.currentTarget)))
-                }}
-              >
-                <input type="hidden" name="listingId" value={selected.id} />
-                <input
-                  className="min-w-0 flex-1 rounded-xl border border-[#18392f]/10 px-3 py-3 text-xs outline-none"
-                  name="message"
-                  defaultValue={`Hi! Is the ${selected.title.toLowerCase()} still available?`}
-                />
-                <button
-                  className="grid size-11 place-items-center rounded-xl border border-[#18392f]/15"
-                  aria-label="Message seller"
-                >
-                  <Icon name="message" className="size-4" />
-                </button>
-              </form>
-              <details className="mt-5 text-xs text-[#718078]">
-                <summary className="cursor-pointer py-2 font-semibold">Safety & reporting</summary>
-                <form
-                  className="mt-2 grid gap-2 rounded-xl border border-[#18392f]/10 p-3"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    if (!requireAccount()) return
-                    runAction(() => reportListingAction(new FormData(event.currentTarget)))
-                  }}
-                >
-                  <input type="hidden" name="listingId" value={selected.id} />
-                  <select name="reason" className="rounded-lg bg-[#f4efe5] p-2">
-                    <option value="scam">Possible scam</option>
-                    <option value="counterfeit">Counterfeit item</option>
-                    <option value="prohibited">Prohibited item</option>
-                    <option value="spam">Spam</option>
-                    <option value="other">Other</option>
-                  </select>
-                  <textarea
-                    name="details"
-                    className="rounded-lg border border-[#18392f]/10 p-2"
-                    placeholder="Optional details"
-                  />
-                  <button className="justify-self-start font-bold text-[#d8704b]">
-                    Submit report
-                  </button>
-                </form>
-                <form
-                  className="mt-2"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    if (!requireAccount()) return
-                    runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
-                  }}
-                >
-                  <input type="hidden" name="blockedUserId" value={selected.seller.id} />
-                  <button className="font-bold text-red-700">Block this seller</button>
-                </form>
-              </details>
+              {safetyOpen && (
+                <div className="mt-5 rounded-xl border border-red-200 bg-red-50/60 p-3 text-xs text-[#718078]">
+                  <p className="font-bold text-red-800">Report or block</p>
+                  <form
+                    className="mt-2 grid gap-2 rounded-xl border border-[#18392f]/10 p-3"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!requireAccount()) return
+                      runAction(() => reportListingAction(new FormData(event.currentTarget)))
+                    }}
+                  >
+                    <input type="hidden" name="listingId" value={selected.id} />
+                    <select name="reason" className="rounded-lg bg-[#f4efe5] p-2">
+                      <option value="scam">Possible scam</option>
+                      <option value="counterfeit">Counterfeit item</option>
+                      <option value="prohibited">Prohibited item</option>
+                      <option value="spam">Spam</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <textarea
+                      name="details"
+                      className="rounded-lg border border-[#18392f]/10 p-2"
+                      placeholder="Optional details"
+                    />
+                    <button className="justify-self-start font-bold text-[#d8704b]">
+                      Submit report
+                    </button>
+                  </form>
+                  <form
+                    className="mt-2"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      if (!requireAccount()) return
+                      runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
+                    }}
+                  >
+                    <input type="hidden" name="blockedUserId" value={selected.seller.id} />
+                    <button className="font-bold text-red-700">Block this seller</button>
+                  </form>
+                </div>
+              )}
             </div>
           </div>
-        </Sheet>
+        </SideDrawer>
+      )}
+
+      {viewSeller && (
+        <SideDrawer title="Seller profile" onClose={() => setViewSeller(null)}>
+          <div className="p-6">
+            <div className="flex items-center gap-4">
+              <span className="grid size-16 place-items-center rounded-full bg-[#efb856] font-serif text-2xl">
+                {viewSeller.displayName[0]}
+              </span>
+              <div>
+                <h2 className="font-serif text-3xl">{viewSeller.sellerName}</h2>
+                <p className="mt-1 text-xs text-[#718078]">@{viewSeller.username}</p>
+              </div>
+            </div>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[#f4efe5] p-4">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+                  Experience
+                </p>
+                <p className="mt-2 text-xs font-bold capitalize">
+                  {viewSeller.experience === 'legacy'
+                    ? 'Established seller'
+                    : viewSeller.experience.replace('-', ' ')}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#f4efe5] p-4">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+                  Selling history
+                </p>
+                <p className="mt-2 text-xs font-bold">
+                  {viewSeller.yearsSelling
+                    ? `${viewSeller.yearsSelling} years`
+                    : 'Marketplace member'}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 border-y border-[#18392f]/10 py-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#718078]">Location</span>
+                <strong>{viewSeller.location}</strong>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
+                <span className="text-[#718078]">Rating</span>
+                <strong>
+                  {viewSeller.rating ? `${viewSeller.rating.toFixed(1)} / 5` : 'New seller'}
+                </strong>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
+                <span className="text-[#718078]">Account status</span>
+                <strong>
+                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Seller approved'}
+                </strong>
+              </div>
+            </div>
+            {viewSeller.categories.length > 0 && (
+              <div className="mt-5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+                  Approved categories
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {viewSeller.categories.map((category) => (
+                    <span
+                      className="rounded-full bg-[#f4efe5] px-3 py-1.5 text-[10px] font-bold"
+                      key={category}
+                    >
+                      {categoryLabels[category] ?? category}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {viewSeller.sellingStory && (
+              <div className="mt-5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+                  About this seller
+                </p>
+                <p className="mt-2 text-xs leading-6 text-[#52705e]">{viewSeller.sellingStory}</p>
+              </div>
+            )}
+            <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-[10px] leading-5 text-emerald-800">
+              Private proof documents and identity details are never shown publicly.
+            </p>
+            <button
+              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
+              onClick={() => {
+                setActiveChat({
+                  id: `seller-${viewSeller.id}`,
+                  participant: viewSeller.displayName,
+                  listingTitle: 'Seller profile conversation',
+                  lastMessageAt: new Date().toISOString(),
+                })
+                setViewSeller(null)
+                setPanel('chat')
+              }}
+            >
+              <Icon name="message" className="size-4" /> Chat with seller
+            </button>
+          </div>
+        </SideDrawer>
       )}
 
       {shareItem && (
@@ -1223,7 +1369,7 @@ export default function MarketplaceApp({
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-serif text-2xl">{shareItem.title}</h2>
-                <p className="mt-1 text-sm font-bold">${shareItem.price}</p>
+                <p className="mt-1 text-sm font-bold">RM {shareItem.price}</p>
                 <p className="mt-1 truncate text-[10px] text-[#718078]">{shareItem.location}</p>
               </div>
             </div>
@@ -1324,7 +1470,11 @@ export default function MarketplaceApp({
                     : signupAction(data))
                   setAuthResult(result)
                   if (result.ok) {
-                    if (result.user) setCurrentUser(result.user)
+                    if (result.user) {
+                      setCurrentUser(result.user)
+                      setExplicitlySignedOut(false)
+                      window.localStorage.removeItem('nexthand-explicit-signout')
+                    }
                     setPanel(null)
                     router.refresh()
                   }
@@ -1563,7 +1713,7 @@ export default function MarketplaceApp({
                   Smart price guide
                 </p>
                 <p className="mt-2 font-serif text-3xl">
-                  ${suggestion.low}–${suggestion.high}
+                  RM {suggestion.low}–RM {suggestion.high}
                 </p>
                 <p className="mt-1 text-[10px] text-white/55">
                   Uses condition, demand, age, original price, and category
@@ -1650,7 +1800,7 @@ export default function MarketplaceApp({
                     type="number"
                     min="0"
                     className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
-                    placeholder="$"
+                    placeholder="RM"
                     onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
                   />
                 </label>
@@ -1681,7 +1831,7 @@ export default function MarketplaceApp({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1.5 text-xs font-bold">
-                  Price ($)
+                  Price (RM)
                   <input
                     name="price"
                     defaultValue={editing?.price}
@@ -1817,6 +1967,8 @@ export default function MarketplaceApp({
                   startTransition(async () => {
                     const result = await logoutAction()
                     setCurrentUser(null)
+                    setExplicitlySignedOut(true)
+                    window.localStorage.setItem('nexthand-explicit-signout', 'true')
                     setPanel(null)
                     finish(result)
                   })
@@ -1896,7 +2048,7 @@ export default function MarketplaceApp({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-bold">{listing.title}</p>
                           <p className="mt-1 text-[10px] text-[#718078]">
-                            ${listing.price} · {listing.status}
+                            RM {listing.price} · {listing.status}
                           </p>
                         </div>
                         <button
@@ -1941,7 +2093,7 @@ export default function MarketplaceApp({
                       <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
                         <div className="flex justify-between gap-3">
                           <p className="text-xs font-bold">{transaction.listingTitle}</p>
-                          <strong className="font-serif text-lg">${transaction.price}</strong>
+                          <strong className="font-serif text-lg">RM {transaction.price}</strong>
                         </div>
                         <p className="mt-1 text-[10px] capitalize text-[#718078]">
                           {transaction.status} · {transaction.fulfilment}
@@ -2134,6 +2286,84 @@ export default function MarketplaceApp({
             </form>
           </div>
         </Sheet>
+      )}
+
+      {panel === 'saved' && currentUser && (
+        <SideDrawer title="Saved products" onClose={() => setPanel(null)}>
+          <div className="p-5">
+            <p className="mb-4 text-xs text-[#718078]">Products you saved for future viewing.</p>
+            <div className="grid gap-3">
+              {listings.filter((listing) => saved.has(listing.id)).length ? (
+                listings
+                  .filter((listing) => saved.has(listing.id))
+                  .map((listing) => (
+                    <button
+                      className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-3 text-left"
+                      key={listing.id}
+                      onClick={() => {
+                        setPanel(null)
+                        setSelected(listing)
+                      }}
+                    >
+                      <span className="relative size-16 overflow-hidden rounded-lg bg-[#e7decf]">
+                        {listing.images[0] && (
+                          <Image
+                            src={listing.images[0].url}
+                            alt={listing.images[0].alt}
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <strong className="block truncate text-xs">{listing.title}</strong>
+                        <span className="mt-1 block text-sm font-bold">RM {listing.price}</span>
+                        <span className="mt-1 block truncate text-[10px] text-[#718078]">
+                          {listing.location}
+                        </span>
+                      </span>
+                      <Icon name="chevron" className="size-4" />
+                    </button>
+                  ))
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#18392f]/15 p-10 text-center">
+                  <Icon name="heart" className="mx-auto size-7 text-[#52705e]" />
+                  <p className="mt-3 text-sm font-bold">No saved products yet</p>
+                  <p className="mt-1 text-xs text-[#718078]">
+                    Use the heart button to keep products here.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </SideDrawer>
+      )}
+
+      {panel === 'notifications' && currentUser && (
+        <SideDrawer title="Notifications" onClose={() => setPanel(null)}>
+          <div className="grid gap-2 p-5">
+            {notifications.length ? (
+              notifications.map((item) => (
+                <div
+                  className={`rounded-xl p-4 ${item.read ? 'bg-[#f4efe5]' : 'bg-[#efb856]/25'}`}
+                  key={item.id}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold">{item.title}</p>
+                    {!item.read && <span className="size-2 rounded-full bg-[#d8704b]" />}
+                  </div>
+                  <p className="mt-2 text-[10px] leading-5 text-[#52705e]">{item.body}</p>
+                  <p className="mt-2 text-[9px] text-[#8a958f]">
+                    {new Date(item.createdAt).toLocaleDateString('en-MY')}
+                  </p>
+                </div>
+              ))
+            ) : (
+              <p className="p-8 text-center text-xs text-[#718078]">You are all caught up.</p>
+            )}
+          </div>
+        </SideDrawer>
       )}
 
       {panel === 'inbox' && currentUser && (
@@ -2352,7 +2582,7 @@ export default function MarketplaceApp({
                       Sold by {checkoutItem.seller.displayName}
                     </p>
                   </div>
-                  <strong className="font-serif text-3xl">${checkoutItem.price}</strong>
+                  <strong className="font-serif text-3xl">RM {checkoutItem.price}</strong>
                 </div>
                 <form
                   className="mt-6 grid gap-3"
@@ -2432,7 +2662,7 @@ export default function MarketplaceApp({
                     />
                   </label>
                   <button className="mt-2 min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white">
-                    Pay ${checkoutItem.price} in prototype
+                    Pay RM {checkoutItem.price} in prototype
                   </button>
                 </form>
               </>

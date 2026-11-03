@@ -15,7 +15,34 @@ function relationID(value: unknown) {
   return ''
 }
 
-function toListingCard(doc: Record<string, unknown>): ListingCard {
+function displayLocation(value: unknown) {
+  const location = String(value ?? '').trim()
+  const legacyCityMap: Array<[string, string]> = [
+    ['astoria', 'Ipoh, Perak'],
+    ['brooklyn', 'Kuala Lumpur'],
+    ['bushwick', 'Subang Jaya, Selangor'],
+    ['hoboken', 'Melaka City, Melaka'],
+    ['jersey city', 'Johor Bahru, Johor'],
+    ['manhattan', 'Petaling Jaya, Selangor'],
+    ['park slope', 'Putrajaya'],
+    ['queens', 'Shah Alam, Selangor'],
+    ['soho', 'George Town, Penang'],
+    ['williamsburg', 'Kota Kinabalu, Sabah'],
+    ['san francisco', 'Kuala Lumpur'],
+    ['oakland', 'Petaling Jaya, Selangor'],
+    ['berkeley', 'George Town, Penang'],
+    ['sacramento', 'Johor Bahru, Johor'],
+  ]
+  return (
+    legacyCityMap.find(([legacyCity]) => location.toLowerCase().includes(legacyCity))?.[1] ??
+    location
+  )
+}
+
+function toListingCard(
+  doc: Record<string, unknown>,
+  sellerProfiles: Map<string, Record<string, unknown>>,
+): ListingCard {
   const images = Array.isArray(doc.images)
     ? doc.images.flatMap((image) => {
         if (!image || typeof image !== 'object' || !('url' in image) || !image.url) return []
@@ -38,6 +65,7 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
     doc.suggestedPrice && typeof doc.suggestedPrice === 'object'
       ? (doc.suggestedPrice as Record<string, unknown>)
       : undefined
+  const sellerProfile = sellerProfiles.get(relationID(doc.seller))
 
   return {
     id: String(doc.id),
@@ -46,7 +74,7 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
     description: String(doc.description ?? ''),
     category: String(doc.category ?? 'other'),
     condition: String(doc.condition ?? 'good'),
-    location: String(doc.location ?? ''),
+    location: displayLocation(doc.location),
     price: Number(doc.price) || 0,
     originalPrice: Number(doc.originalPrice) || 0,
     productAgeMonths: Number(doc.productAgeMonths) || 0,
@@ -59,10 +87,18 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
       id: relationID(doc.seller),
       displayName: String(seller?.displayName ?? 'NextHand seller'),
       username: String(seller?.username ?? 'seller'),
-      location: String(seller?.location ?? ''),
+      location: displayLocation(seller?.location),
       rating: Number(seller?.rating) || 0,
       reviewCount: Number(seller?.reviewCount) || 0,
       verificationStatus: String(seller?.verificationStatus ?? 'unverified'),
+      sellerName: String(sellerProfile?.sellerName ?? seller?.displayName ?? 'NextHand seller'),
+      experience: String(sellerProfile?.experience ?? 'legacy'),
+      yearsSelling: Number(sellerProfile?.yearsSelling) || 0,
+      categories: Array.isArray(sellerProfile?.categories)
+        ? sellerProfile.categories.map(String)
+        : [],
+      sellingStory: String(sellerProfile?.sellingStory ?? ''),
+      sellerSince: String(sellerProfile?.createdAt ?? seller?.createdAt ?? ''),
     },
     createdAt: String(doc.createdAt ?? ''),
   }
@@ -81,15 +117,32 @@ export default async function HomePage() {
     })
     user = demoUsers.docs[0] ?? null
   }
-  const { docs } = await payload.find({
-    collection: 'listings',
-    overrideAccess: false,
-    user: user ?? undefined,
-    depth: 2,
-    limit: 100,
-    sort: '-createdAt',
-  })
-  const listings = docs.map((doc) => toListingCard(doc as unknown as Record<string, unknown>))
+  const [listingResult, publicSellerResult] = await Promise.all([
+    payload.find({
+      collection: 'listings',
+      overrideAccess: false,
+      user: user ?? undefined,
+      depth: 2,
+      limit: 100,
+      sort: '-createdAt',
+    }),
+    payload.find({
+      collection: 'seller-profiles',
+      overrideAccess: false,
+      depth: 0,
+      limit: 100,
+      where: { status: { equals: 'approved' } },
+    }),
+  ])
+  const sellerProfiles = new Map(
+    publicSellerResult.docs.map((profile) => [
+      relationID(profile.user),
+      profile as unknown as Record<string, unknown>,
+    ]),
+  )
+  const listings = listingResult.docs.map((doc) =>
+    toListingCard(doc as unknown as Record<string, unknown>, sellerProfiles),
+  )
 
   let favoriteIds: string[] = []
   let notifications: NotificationSummary[] = []
@@ -198,7 +251,7 @@ export default async function HomePage() {
         id: String(user.id),
         displayName: user.displayName,
         username: user.username,
-        location: user.location ?? '',
+        location: displayLocation(user.location),
         bio: user.bio ?? '',
         verificationStatus: user.verificationStatus ?? 'unverified',
         paymentMethods: user.paymentMethods ?? ['card', 'cash'],

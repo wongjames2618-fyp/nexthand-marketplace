@@ -33,6 +33,18 @@ export const Users: CollectionConfig = {
     { name: 'bio', type: 'textarea', maxLength: 240 },
     { name: 'location', type: 'text', maxLength: 80 },
     {
+      name: 'paymentMethods',
+      type: 'select',
+      hasMany: true,
+      options: [
+        { label: 'Online banking', value: 'online-banking' },
+        { label: 'Credit / debit card', value: 'card' },
+        { label: 'Physical meeting (cash)', value: 'cash' },
+        { label: 'Touch ‘n Go eWallet', value: 'tng-ewallet' },
+      ],
+      defaultValue: ['card', 'cash'],
+    },
+    {
       name: 'verificationStatus',
       type: 'select',
       options: ['unverified', 'pending', 'verified'],

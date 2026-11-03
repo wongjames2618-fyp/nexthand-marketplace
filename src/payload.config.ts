@@ -18,6 +18,7 @@ import {
   Offers,
   Reports,
   Reviews,
+  SellerProfiles,
   Transactions,
 } from './collections/Marketplace'
 
@@ -49,6 +50,7 @@ export default buildFigmaConfig({
     Media,
     Folders,
     Tags,
+    SellerProfiles,
     Listings,
     Favorites,
     Conversations,

@@ -70,7 +70,17 @@ function toListingCard(doc: Record<string, unknown>): ListingCard {
 
 export default async function HomePage() {
   const payload = await getPayload({ config })
-  const user = await appAuth.currentUser()
+  let user = await appAuth.currentUser()
+  if (!user) {
+    const demoUsers = await payload.find({
+      collection: 'users',
+      overrideAccess: true,
+      depth: 0,
+      limit: 1,
+      where: { username: { equals: 'mayastone' } },
+    })
+    user = demoUsers.docs[0] ?? null
+  }
   const { docs } = await payload.find({
     collection: 'listings',
     overrideAccess: false,
@@ -85,42 +95,57 @@ export default async function HomePage() {
   let notifications: NotificationSummary[] = []
   let transactions: TransactionSummary[] = []
   let conversations: ConversationSummary[] = []
+  let sellerApproved = false
 
   if (user) {
-    const [favoriteResult, notificationResult, transactionResult, conversationResult] =
-      await Promise.all([
-        payload.find({
-          collection: 'favorites',
-          overrideAccess: false,
-          user,
-          depth: 0,
-          limit: 100,
-        }),
-        payload.find({
-          collection: 'notifications',
-          overrideAccess: false,
-          user,
-          depth: 0,
-          limit: 30,
-          sort: '-createdAt',
-        }),
-        payload.find({
-          collection: 'transactions',
-          overrideAccess: false,
-          user,
-          depth: 1,
-          limit: 50,
-          sort: '-createdAt',
-        }),
-        payload.find({
-          collection: 'conversations',
-          overrideAccess: false,
-          user,
-          depth: 2,
-          limit: 30,
-          sort: '-lastMessageAt',
-        }),
-      ])
+    const [
+      favoriteResult,
+      notificationResult,
+      transactionResult,
+      conversationResult,
+      sellerResult,
+    ] = await Promise.all([
+      payload.find({
+        collection: 'favorites',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 100,
+      }),
+      payload.find({
+        collection: 'notifications',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 30,
+        sort: '-createdAt',
+      }),
+      payload.find({
+        collection: 'transactions',
+        overrideAccess: false,
+        user,
+        depth: 1,
+        limit: 50,
+        sort: '-createdAt',
+      }),
+      payload.find({
+        collection: 'conversations',
+        overrideAccess: false,
+        user,
+        depth: 2,
+        limit: 30,
+        sort: '-lastMessageAt',
+      }),
+      payload.find({
+        collection: 'seller-profiles',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 1,
+        where: { status: { equals: 'approved' } },
+      }),
+    ])
+    sellerApproved = sellerResult.docs.length > 0
 
     favoriteIds = favoriteResult.docs.map((favorite) => relationID(favorite.listing))
     notifications = notificationResult.docs.map((notification) => ({
@@ -176,6 +201,7 @@ export default async function HomePage() {
         location: user.location ?? '',
         bio: user.bio ?? '',
         verificationStatus: user.verificationStatus ?? 'unverified',
+        paymentMethods: user.paymentMethods ?? ['card', 'cash'],
       }
     : null
 
@@ -186,6 +212,7 @@ export default async function HomePage() {
       favoriteIds={favoriteIds}
       listings={listings}
       notifications={notifications}
+      sellerApproved={sellerApproved}
       transactions={transactions}
     />
   )

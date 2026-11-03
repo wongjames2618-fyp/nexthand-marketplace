@@ -53,6 +53,113 @@ const readVisibleListings: Access = ({ req }) => {
   return { or: visible }
 }
 
+const approvedSeller: Access = async ({ req }) => {
+  if (!isAppUser(req.user)) return false
+  const profile = await req.payload.find({
+    collection: 'seller-profiles',
+    overrideAccess: true,
+    depth: 0,
+    limit: 1,
+    where: {
+      and: [{ user: { equals: req.user!.id } }, { status: { equals: 'approved' } }],
+    },
+    req,
+  })
+  return profile.docs.length > 0
+}
+
+export const SellerProfiles: CollectionConfig = {
+  slug: 'seller-profiles',
+  admin: {
+    group: 'Marketplace',
+    useAsTitle: 'sellerName',
+    defaultColumns: ['sellerName', 'user', 'experience', 'status', 'createdAt'],
+  },
+  access: {
+    create: appUserOnly,
+    read: ownDocument('user'),
+    update: ownDocument('user'),
+    delete: ownDocument('user'),
+  },
+  hooks: {
+    beforeChange: [
+      ({ data, operation, req }) => {
+        if (operation === 'create' && isAppUser(req.user)) {
+          data.user = req.user!.id
+          data.status = 'approved'
+          data.reviewNote = 'Prototype review completed automatically.'
+        }
+        return data
+      },
+    ],
+  },
+  fields: [
+    { name: 'sellerName', type: 'text', required: true, maxLength: 80 },
+    {
+      name: 'user',
+      type: 'relationship',
+      relationTo: 'users',
+      required: true,
+      unique: true,
+      index: true,
+      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+    },
+    {
+      name: 'experience',
+      type: 'select',
+      required: true,
+      options: [
+        { label: 'First-time seller', value: 'first-time' },
+        { label: 'Occasional seller', value: 'occasional' },
+        { label: 'Experienced seller', value: 'experienced' },
+        { label: 'Small business', value: 'business' },
+      ],
+    },
+    { name: 'yearsSelling', type: 'number', min: 0, max: 80 },
+    {
+      name: 'categories',
+      type: 'select',
+      hasMany: true,
+      required: true,
+      options: categoryOptions,
+    },
+    {
+      name: 'sellingStory',
+      type: 'textarea',
+      required: true,
+      maxLength: 1200,
+      label: 'Selling experience and motivation',
+    },
+    {
+      name: 'proofDescription',
+      type: 'textarea',
+      required: true,
+      maxLength: 600,
+      label: 'Proof of previous selling or item ownership',
+    },
+    { name: 'proofImage', type: 'upload', relationTo: 'media' },
+    {
+      name: 'policiesAccepted',
+      type: 'checkbox',
+      required: true,
+    },
+    {
+      name: 'status',
+      type: 'select',
+      options: ['pending', 'approved', 'rejected'],
+      defaultValue: 'pending',
+      required: true,
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'reviewNote',
+      type: 'text',
+      access: { create: () => false, update: () => false },
+    },
+  ],
+  timestamps: true,
+}
+
 export const Listings: CollectionConfig = {
   slug: 'listings',
   admin: {
@@ -61,7 +168,7 @@ export const Listings: CollectionConfig = {
     defaultColumns: ['title', 'seller', 'price', 'condition', 'status', 'createdAt'],
   },
   access: {
-    create: appUserOnly,
+    create: approvedSeller,
     read: readVisibleListings,
     update: ownDocument('seller'),
     delete: ownDocument('seller'),
@@ -445,7 +552,13 @@ export const Transactions: CollectionConfig = {
         data.seller = seller
         if (!data.offer) data.agreedPrice = listing.price
         data.paymentStatus = 'paid'
-        data.paymentMethod = 'prototype-card'
+        if (
+          !['online-banking', 'card', 'cash', 'tng-ewallet', 'prototype-card'].includes(
+            String(data.paymentMethod),
+          )
+        ) {
+          data.paymentMethod = 'prototype-card'
+        }
         data.status = 'agreed'
         return data
       },
@@ -487,7 +600,7 @@ export const Transactions: CollectionConfig = {
     {
       name: 'paymentMethod',
       type: 'select',
-      options: ['prototype-card'],
+      options: ['prototype-card', 'online-banking', 'card', 'cash', 'tng-ewallet'],
       defaultValue: 'prototype-card',
       access: { update: () => false },
     },

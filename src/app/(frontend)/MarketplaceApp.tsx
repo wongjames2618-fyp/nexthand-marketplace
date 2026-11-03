@@ -23,9 +23,11 @@ import {
   reportListingAction,
   signupAction,
   startConversationAction,
+  submitSellerIdentityAction,
   submitReviewAction,
   toggleFavoriteAction,
   updateTransactionAction,
+  updatePaymentMethodsAction,
   updateProfileAction,
   type ActionResult,
 } from './actions'
@@ -65,6 +67,7 @@ export type AppUser = {
   location: string
   bio: string
   verificationStatus: string
+  paymentMethods: string[]
 }
 
 export type NotificationSummary = {
@@ -295,6 +298,7 @@ export default function MarketplaceApp({
   currentUser: initialUser,
   favoriteIds,
   notifications,
+  sellerApproved: initialSellerApproved,
   transactions,
   conversations,
 }: {
@@ -302,12 +306,14 @@ export default function MarketplaceApp({
   currentUser: AppUser | null
   favoriteIds: string[]
   notifications: NotificationSummary[]
+  sellerApproved: boolean
   transactions: TransactionSummary[]
   conversations: ConversationSummary[]
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [currentUser, setCurrentUser] = useState(initialUser)
+  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
   const demoSessionAttempted = useRef(false)
   const [mode, setMode] = useState<'feed' | 'market'>('feed')
   const [query, setQuery] = useState('')
@@ -317,7 +323,16 @@ export default function MarketplaceApp({
   const [saved, setSaved] = useState(new Set(favoriteIds))
   const [selected, setSelected] = useState<ListingCard | null>(null)
   const [panel, setPanel] = useState<
-    'auth' | 'sell' | 'account' | 'inbox' | 'payment' | 'verify' | 'chat' | null
+    | 'auth'
+    | 'sell'
+    | 'seller'
+    | 'account'
+    | 'payments'
+    | 'inbox'
+    | 'payment'
+    | 'verify'
+    | 'chat'
+    | null
   >(null)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [toast, setToast] = useState('')
@@ -411,7 +426,10 @@ export default function MarketplaceApp({
     startTransition(async () => finish(await action(), close))
   }
 
-  function requireAccount(nextPanel?: 'sell' | 'inbox' | 'account', onReady?: () => void) {
+  function requireAccount(
+    nextPanel?: 'sell' | 'seller' | 'payments' | 'inbox' | 'account',
+    onReady?: () => void,
+  ) {
     if (!currentUser) {
       startTransition(async () => {
         const result = await continueAsDemoAction()
@@ -432,6 +450,10 @@ export default function MarketplaceApp({
     if (nextPanel) setPanel(nextPanel)
     onReady?.()
     return true
+  }
+
+  function openSelling() {
+    requireAccount(sellerApproved ? 'sell' : 'seller')
   }
 
   function toggleSaved(listing: ListingCard) {
@@ -646,7 +668,7 @@ export default function MarketplaceApp({
           </button>
           <button
             className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-[#fffdf7] transition hover:-translate-y-0.5 hover:bg-[#275345] sm:flex"
-            onClick={() => requireAccount('sell')}
+            onClick={openSelling}
           >
             <Icon name="plus" className="size-4" /> Sell
           </button>
@@ -963,7 +985,7 @@ export default function MarketplaceApp({
         </button>
         <button
           className="mx-auto -mt-8 grid size-14 place-items-center rounded-full border-4 border-[#f5f1e8] bg-[#d8704b] text-white"
-          onClick={() => requireAccount('sell')}
+          onClick={openSelling}
           aria-label="Sell an item"
         >
           <Icon name="plus" />
@@ -1372,6 +1394,148 @@ export default function MarketplaceApp({
         </Sheet>
       )}
 
+      {panel === 'seller' && currentUser && (
+        <Sheet title="Register seller identity" onClose={() => setPanel(null)} wide>
+          <div className="grid md:grid-cols-[0.75fr_1.25fr]">
+            <div className="bg-[#18392f] p-7 text-white sm:p-10">
+              <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
+                Buyer → seller
+              </span>
+              <h2 className="mt-6 font-serif text-4xl leading-none">
+                Selling requires a trusted identity.
+              </h2>
+              <p className="mt-4 text-sm leading-7 text-white/65">
+                Normal accounts can browse, save, chat, and buy. Before listing products, provide
+                your selling experience and proof that you own or have sold similar items.
+              </p>
+              <div className="mt-7 grid gap-3 text-xs text-white/75">
+                <p>1. Tell us about your selling experience</p>
+                <p>2. Select the categories you understand</p>
+                <p>3. Describe or upload seller proof</p>
+                <p>4. Accept marketplace selling policies</p>
+              </div>
+              <p className="mt-7 rounded-xl border border-white/15 p-3 text-[10px] leading-5 text-white/55">
+                Prototype review is completed instantly. A production version would use manual or
+                supported identity verification.
+              </p>
+            </div>
+            <form
+              className="grid gap-4 p-6 sm:p-9"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                startTransition(async () => {
+                  const result = await submitSellerIdentityAction(data)
+                  finish(result)
+                  if (result.ok && result.sellerApproved) {
+                    setSellerApproved(true)
+                    setPanel('sell')
+                  }
+                })
+              }}
+            >
+              <label className="grid gap-1.5 text-xs font-bold">
+                Seller or shop name
+                <input
+                  className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                  name="sellerName"
+                  defaultValue={currentUser.displayName}
+                  required
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Selling experience
+                  <select
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                    name="experience"
+                  >
+                    <option value="first-time">First-time seller</option>
+                    <option value="occasional">Occasional seller</option>
+                    <option value="experienced">Experienced seller</option>
+                    <option value="business">Small business</option>
+                  </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Years selling
+                  <input
+                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                    name="yearsSelling"
+                    type="number"
+                    min="0"
+                    defaultValue="0"
+                  />
+                </label>
+              </div>
+              <fieldset>
+                <legend className="text-xs font-bold">Categories you plan to sell</legend>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {Object.entries(categoryLabels)
+                    .filter(([value]) => value !== 'all')
+                    .map(([value, label]) => (
+                      <label
+                        className="flex items-center gap-2 rounded-lg bg-[#f4efe5] p-2 text-[10px]"
+                        key={value}
+                      >
+                        <input
+                          type="checkbox"
+                          name="categories"
+                          value={value}
+                          className="accent-[#d8704b]"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                </div>
+              </fieldset>
+              <label className="grid gap-1.5 text-xs font-bold">
+                Your selling experience and motivation
+                <textarea
+                  className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
+                  name="sellingStory"
+                  rows={4}
+                  placeholder="Tell us what you have sold before, or why you want to start…"
+                  required
+                />
+              </label>
+              <label className="grid gap-1.5 text-xs font-bold">
+                Proof of selling or item ownership
+                <textarea
+                  className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
+                  name="proofDescription"
+                  rows={3}
+                  placeholder="Describe receipts, previous listings, owned inventory, or other proof…"
+                  required
+                />
+              </label>
+              <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-4 text-center text-xs font-bold">
+                Optional proof image
+                <input
+                  className="mt-2 text-[10px] font-normal"
+                  name="proofImage"
+                  type="file"
+                  accept="image/*"
+                />
+              </label>
+              <label className="flex items-start gap-3 text-xs leading-5 text-[#52705e]">
+                <input
+                  className="mt-1 accent-[#d8704b]"
+                  type="checkbox"
+                  name="policiesAccepted"
+                  value="true"
+                  required
+                />
+                I confirm the information is accurate and agree to list only authentic items I am
+                allowed to sell.
+              </label>
+              <button className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white">
+                Submit seller identity
+              </button>
+            </form>
+          </div>
+        </Sheet>
+      )}
+
       {panel === 'sell' && (
         <Sheet
           title={editing ? 'Edit listing' : 'Create listing'}
@@ -1643,6 +1807,12 @@ export default function MarketplaceApp({
               </div>
               <button
                 className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
+                onClick={() => setPanel('payments')}
+              >
+                Payment methods
+              </button>
+              <button
+                className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
                 onClick={() =>
                   startTransition(async () => {
                     const result = await logoutAction()
@@ -1900,6 +2070,68 @@ export default function MarketplaceApp({
                 )}
               </div>
             </section>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'payments' && currentUser && (
+        <Sheet title="Payment methods" onClose={() => setPanel('account')}>
+          <div className="p-7 sm:p-10">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+              Prototype preferences
+            </p>
+            <h2 className="mt-2 font-serif text-4xl">How would you like to pay?</h2>
+            <p className="mt-3 text-sm leading-6 text-[#52705e]">
+              Select the methods shown during prototype checkout. No account details or real payment
+              credentials are stored.
+            </p>
+            <form
+              className="mt-6 grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                const methods = data.getAll('paymentMethods').map(String)
+                startTransition(async () => {
+                  const result = await updatePaymentMethodsAction(data)
+                  if (result.ok) {
+                    setCurrentUser((current) =>
+                      current ? { ...current, paymentMethods: methods } : current,
+                    )
+                  }
+                  finish(result)
+                })
+              }}
+            >
+              {[
+                ['online-banking', 'Online banking', 'FPX-style bank selection preview'],
+                ['card', 'Credit / debit card', 'Prototype card details page'],
+                ['cash', 'Physical meeting (cash)', 'Pay when buyer and seller meet'],
+                ['tng-ewallet', 'Touch ‘n Go eWallet', 'E-wallet confirmation preview'],
+              ].map(([value, label, description]) => (
+                <label
+                  className="flex cursor-pointer items-center gap-4 rounded-xl border border-[#18392f]/10 bg-white p-4"
+                  key={value}
+                >
+                  <input
+                    type="checkbox"
+                    name="paymentMethods"
+                    value={value}
+                    defaultChecked={currentUser.paymentMethods.includes(value)}
+                    className="accent-[#d8704b]"
+                  />
+                  <span className="grid size-10 place-items-center rounded-xl bg-[#f4efe5]">
+                    <Icon name={value === 'cash' ? 'user' : 'shop'} className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block text-xs">{label}</strong>
+                    <span className="mt-1 block text-[10px] text-[#718078]">{description}</span>
+                  </span>
+                </label>
+              ))}
+              <button className="mt-2 min-h-12 rounded-xl bg-[#18392f] text-sm font-bold text-white">
+                Save payment methods
+              </button>
+            </form>
           </div>
         </Sheet>
       )}
@@ -2167,6 +2399,19 @@ export default function MarketplaceApp({
                       defaultValue="123"
                     />
                   </div>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Payment method
+                    <select
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="paymentMethod"
+                      defaultValue={currentUser?.paymentMethods[0] ?? 'card'}
+                    >
+                      <option value="online-banking">Online banking</option>
+                      <option value="card">Credit / debit card</option>
+                      <option value="cash">Physical meeting (cash)</option>
+                      <option value="tng-ewallet">Touch ‘n Go eWallet</option>
+                    </select>
+                  </label>
                   <label className="grid gap-1.5 text-xs font-bold">
                     Handover method
                     <select

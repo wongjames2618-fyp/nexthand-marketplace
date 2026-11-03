@@ -8,6 +8,7 @@ export type ActionResult = {
   ok: boolean
   message: string
   fieldErrors?: Record<string, string>
+  sellerApproved?: boolean
   user?: {
     id: string
     displayName: string
@@ -15,6 +16,7 @@ export type ActionResult = {
     location: string
     bio: string
     verificationStatus: string
+    paymentMethods: string[]
   }
 }
 
@@ -25,6 +27,7 @@ function actionUser(user: {
   location?: string | null
   bio?: string | null
   verificationStatus?: string | null
+  paymentMethods?: Array<string> | null
 }) {
   return {
     id: String(user.id),
@@ -33,7 +36,12 @@ function actionUser(user: {
     location: user.location ?? '',
     bio: user.bio ?? '',
     verificationStatus: user.verificationStatus ?? 'unverified',
+    paymentMethods: user.paymentMethods ?? ['card', 'cash'],
   }
+}
+
+async function prototypeUser() {
+  return (await appAuth.currentUser()) ?? appAuth.login('maya@nexthand.demo', 'NextHand2026!')
 }
 
 const categories = new Set([
@@ -143,8 +151,7 @@ export async function logoutAction(): Promise<ActionResult> {
 }
 
 export async function createListingAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to create a listing.' }
+  const user = await prototypeUser()
 
   const title = text(formData, 'title', 100)
   const description = text(formData, 'description', 2000)
@@ -237,8 +244,7 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
 }
 
 export async function toggleFavoriteAction(listingId: string): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to save items.' }
+  const user = await prototypeUser()
   if (!listingId || listingId.length > 100) return { ok: false, message: 'Invalid listing.' }
 
   const payload = await getPayload({ config })
@@ -272,8 +278,7 @@ export async function toggleFavoriteAction(listingId: string): Promise<ActionRes
 }
 
 export async function createOfferAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to make an offer.' }
+  const user = await prototypeUser()
   const listingId = text(formData, 'listingId', 100)
   const amount = Number(formData.get('amount'))
   const message = text(formData, 'message', 500)
@@ -328,8 +333,7 @@ export async function createOfferAction(formData: FormData): Promise<ActionResul
 }
 
 export async function startConversationAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to message sellers.' }
+  const user = await prototypeUser()
   const listingId = text(formData, 'listingId', 100)
   const message = text(formData, 'message', 1000)
   if (!listingId || message.length < 2) return { ok: false, message: 'Write a short message.' }
@@ -385,8 +389,7 @@ export async function startConversationAction(formData: FormData): Promise<Actio
 }
 
 export async function reportListingAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to report a listing.' }
+  const user = await prototypeUser()
   const listingId = text(formData, 'listingId', 100)
   const reason = text(formData, 'reason', 30)
   const allowed = new Set(['scam', 'counterfeit', 'harassment', 'prohibited', 'spam', 'other'])
@@ -409,8 +412,7 @@ export async function reportListingAction(formData: FormData): Promise<ActionRes
 }
 
 export async function manageListingAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to manage listings.' }
+  const user = await prototypeUser()
   const listingId = text(formData, 'listingId', 100)
   const intent = text(formData, 'intent', 20)
   if (!listingId || !['pause', 'resume', 'delete', 'edit'].includes(intent)) {
@@ -460,8 +462,7 @@ export async function manageListingAction(formData: FormData): Promise<ActionRes
 }
 
 export async function updateTransactionAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to update a transaction.' }
+  const user = await prototypeUser()
   const transactionId = text(formData, 'transactionId', 100)
   const status = text(formData, 'status', 30)
   const allowed = new Set(['scheduled', 'in-transit', 'completed', 'cancelled'])
@@ -495,12 +496,16 @@ export async function updateTransactionAction(formData: FormData): Promise<Actio
 }
 
 export async function createPrototypePaymentAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to continue to checkout.' }
+  const user = await prototypeUser()
   const listingId = text(formData, 'listingId', 100)
   const fulfilment = text(formData, 'fulfilment', 20)
+  const paymentMethod = text(formData, 'paymentMethod', 30)
+  const paymentMethods = new Set(['online-banking', 'card', 'cash', 'tng-ewallet'])
   if (!listingId || !['meetup', 'delivery', 'shipping'].includes(fulfilment)) {
     return { ok: false, message: 'Choose a delivery or pickup method.' }
+  }
+  if (!paymentMethods.has(paymentMethod)) {
+    return { ok: false, message: 'Choose a prototype payment method.' }
   }
 
   try {
@@ -525,7 +530,7 @@ export async function createPrototypePaymentAction(formData: FormData): Promise<
         seller,
         agreedPrice: listing.price,
         paymentStatus: 'paid',
-        paymentMethod: 'prototype-card',
+        paymentMethod: paymentMethod as 'online-banking' | 'card' | 'cash' | 'tng-ewallet',
         fulfilment: fulfilment as 'meetup' | 'delivery' | 'shipping',
         status: 'agreed',
         pickupDetails: text(formData, 'pickupDetails', 500) || undefined,
@@ -552,9 +557,111 @@ export async function createPrototypePaymentAction(formData: FormData): Promise<
   }
 }
 
+export async function submitSellerIdentityAction(formData: FormData): Promise<ActionResult> {
+  const user = await prototypeUser()
+  const sellerName = text(formData, 'sellerName', 80)
+  const experience = text(formData, 'experience', 30)
+  const sellingStory = text(formData, 'sellingStory', 1200)
+  const proofDescription = text(formData, 'proofDescription', 600)
+  const categoriesSelected = formData
+    .getAll('categories')
+    .filter((value): value is string => typeof value === 'string' && categories.has(value))
+  const policiesAccepted = formData.get('policiesAccepted') === 'true'
+  if (
+    sellerName.length < 2 ||
+    sellingStory.length < 20 ||
+    proofDescription.length < 10 ||
+    !categoriesSelected.length ||
+    !policiesAccepted
+  ) {
+    return {
+      ok: false,
+      message: 'Complete the seller experience, proof, categories, and policy agreement.',
+    }
+  }
+
+  try {
+    const payload = await getPayload({ config })
+    let proofImage: string | undefined
+    const file = formData.get('proofImage')
+    if (file instanceof File && file.size > 0) {
+      if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+        return { ok: false, message: 'Seller proof must be an image under 10 MB.' }
+      }
+      const media = await payload.create({
+        collection: 'media',
+        draft: false,
+        overrideAccess: false,
+        user,
+        data: { alt: `${sellerName} seller proof` },
+        file: {
+          data: Buffer.from(await file.arrayBuffer()),
+          mimetype: file.type,
+          name: file.name,
+          size: file.size,
+        },
+      })
+      proofImage = String(media.id)
+    }
+    await payload.create({
+      collection: 'seller-profiles',
+      draft: false,
+      overrideAccess: false,
+      user,
+      data: {
+        sellerName,
+        user: user.id,
+        experience: experience as 'first-time' | 'occasional' | 'experienced' | 'business',
+        yearsSelling: Number(formData.get('yearsSelling')) || 0,
+        categories: categoriesSelected as Array<
+          'fashion' | 'home' | 'tech' | 'sports' | 'books' | 'collectibles' | 'kids' | 'other'
+        >,
+        sellingStory,
+        proofDescription,
+        proofImage,
+        policiesAccepted: true,
+        status: 'approved',
+        reviewNote: 'Prototype review completed automatically.',
+      },
+    })
+    return {
+      ok: true,
+      sellerApproved: true,
+      message: 'Seller identity approved for this prototype. You can now create listings.',
+    }
+  } catch {
+    return { ok: false, message: 'A seller identity already exists or could not be submitted.' }
+  }
+}
+
+export async function updatePaymentMethodsAction(formData: FormData): Promise<ActionResult> {
+  const user = await prototypeUser()
+  const allowed = new Set(['online-banking', 'card', 'cash', 'tng-ewallet'])
+  const paymentMethods = formData
+    .getAll('paymentMethods')
+    .filter((value): value is string => typeof value === 'string' && allowed.has(value))
+  if (!paymentMethods.length) {
+    return { ok: false, message: 'Select at least one payment method.' }
+  }
+  try {
+    const payload = await getPayload({ config })
+    await payload.update({
+      collection: 'users',
+      id: user.id,
+      overrideAccess: false,
+      user,
+      data: {
+        paymentMethods: paymentMethods as Array<'online-banking' | 'card' | 'cash' | 'tng-ewallet'>,
+      },
+    })
+    return { ok: true, message: 'Prototype payment methods saved.' }
+  } catch {
+    return { ok: false, message: 'Unable to save payment methods.' }
+  }
+}
+
 export async function updateProfileAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to update your profile.' }
+  const user = await prototypeUser()
   const displayName = text(formData, 'displayName', 60)
   const bio = text(formData, 'bio', 240)
   const location = text(formData, 'location', 80)
@@ -575,8 +682,7 @@ export async function updateProfileAction(formData: FormData): Promise<ActionRes
 }
 
 export async function submitReviewAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to leave a review.' }
+  const user = await prototypeUser()
   const transactionId = text(formData, 'transactionId', 100)
   const rating = Number(formData.get('rating'))
   const comment = text(formData, 'comment', 1000)
@@ -617,8 +723,7 @@ export async function submitReviewAction(formData: FormData): Promise<ActionResu
 }
 
 export async function blockUserAction(formData: FormData): Promise<ActionResult> {
-  const user = await appAuth.currentUser()
-  if (!user) return { ok: false, message: 'Sign in to block a user.' }
+  const user = await prototypeUser()
   const blocked = text(formData, 'blockedUserId', 100)
   if (!blocked || blocked === String(user.id)) {
     return { ok: false, message: 'Invalid user.' }

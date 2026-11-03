@@ -85,6 +85,7 @@ export interface Config {
     media: Media;
     folders: Folder;
     tags: Tag;
+    'seller-profiles': SellerProfile;
     listings: Listing;
     favorites: Favorite;
     conversations: Conversation;
@@ -108,6 +109,7 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     folders: FoldersSelect<false> | FoldersSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
+    'seller-profiles': SellerProfilesSelect<false> | SellerProfilesSelect<true>;
     listings: ListingsSelect<false> | ListingsSelect<true>;
     favorites: FavoritesSelect<false> | FavoritesSelect<true>;
     conversations: ConversationsSelect<false> | ConversationsSelect<true>;
@@ -224,6 +226,7 @@ export interface User {
   avatar?: (string | null) | Media;
   bio?: string | null;
   location?: string | null;
+  paymentMethods?: ('online-banking' | 'card' | 'cash' | 'tng-ewallet')[] | null;
   verificationStatus?: ('unverified' | 'pending' | 'verified') | null;
   verificationMethod?: ('email' | 'phone' | 'identity') | null;
   verifiedAt?: string | null;
@@ -381,6 +384,44 @@ export interface Tag {
   createdAt: string;
   _h_slugPath?: string | null;
   _h_titlePath?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seller-profiles".
+ */
+export interface SellerProfile {
+  id: string;
+  sellerName: string;
+  user: string | User;
+  experience: 'first-time' | 'occasional' | 'experienced' | 'business';
+  yearsSelling?: number | null;
+  categories: ('fashion' | 'home' | 'tech' | 'sports' | 'books' | 'collectibles' | 'kids' | 'other')[];
+  sellingStory: string;
+  proofDescription: string;
+  proofImage?: (string | null) | Media;
+  policiesAccepted: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewNote?: string | null;
+  createdBy?:
+    | ({
+        relationTo: 'admins';
+        value: string | Admin;
+      } | null)
+    | ({
+        relationTo: 'users';
+        value: string | User;
+      } | null);
+  updatedBy?:
+    | ({
+        relationTo: 'admins';
+        value: string | Admin;
+      } | null)
+    | ({
+        relationTo: 'users';
+        value: string | User;
+      } | null);
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -565,7 +606,7 @@ export interface Transaction {
   seller: string | User;
   agreedPrice: number;
   paymentStatus?: ('pending' | 'paid' | 'refunded') | null;
-  paymentMethod?: 'prototype-card' | null;
+  paymentMethod?: ('prototype-card' | 'online-banking' | 'card' | 'cash' | 'tng-ewallet') | null;
   fulfilment: 'meetup' | 'delivery' | 'shipping';
   status: 'agreed' | 'scheduled' | 'in-transit' | 'completed' | 'cancelled';
   scheduledFor?: string | null;
@@ -769,6 +810,10 @@ export interface PayloadLockedDocument {
         value: string | Tag;
       } | null)
     | ({
+        relationTo: 'seller-profiles';
+        value: string | SellerProfile;
+      } | null)
+    | ({
         relationTo: 'listings';
         value: string | Listing;
       } | null)
@@ -917,6 +962,7 @@ export interface UsersSelect<T extends boolean = true> {
   avatar?: T;
   bio?: T;
   location?: T;
+  paymentMethods?: T;
   verificationStatus?: T;
   verificationMethod?: T;
   verifiedAt?: T;
@@ -1007,6 +1053,27 @@ export interface TagsSelect<T extends boolean = true> {
   createdAt?: T;
   _h_slugPath?: T;
   _h_titlePath?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seller-profiles_select".
+ */
+export interface SellerProfilesSelect<T extends boolean = true> {
+  sellerName?: T;
+  user?: T;
+  experience?: T;
+  yearsSelling?: T;
+  categories?: T;
+  sellingStory?: T;
+  proofDescription?: T;
+  proofImage?: T;
+  policiesAccepted?: T;
+  status?: T;
+  reviewNote?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1270,6 +1337,7 @@ export interface CollectionQueryWidget {
       | 'media'
       | 'folders'
       | 'tags'
+      | 'seller-profiles'
       | 'listings'
       | 'favorites'
       | 'conversations'
@@ -1307,6 +1375,7 @@ export interface ActivityWidget {
           | 'media'
           | 'folders'
           | 'tags'
+          | 'seller-profiles'
           | 'listings'
           | 'favorites'
           | 'conversations'

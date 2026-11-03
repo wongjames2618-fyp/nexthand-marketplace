@@ -243,6 +243,45 @@ function Sheet({
   )
 }
 
+function SideDrawer({
+  children,
+  title,
+  onClose,
+}: {
+  children: ReactNode
+  title: string
+  onClose: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 bg-[#0c1f19]/35 backdrop-blur-[2px]">
+      <button
+        className="absolute inset-0 cursor-default"
+        onClick={onClose}
+        aria-label={`Close ${title}`}
+      />
+      <aside
+        aria-label={title}
+        className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-[#fffdf7] shadow-[-1.5rem_0_4rem_rgba(12,31,25,0.2)]"
+      >
+        <header className="flex h-[4.75rem] items-center justify-between border-b border-[#18392f]/10 px-6">
+          <div className="flex items-center gap-2">
+            <Icon name="message" className="size-4 text-[#d8704b]" />
+            <strong className="text-sm">{title}</strong>
+          </div>
+          <button
+            className="grid size-9 place-items-center rounded-full bg-[#f4efe5]"
+            onClick={onClose}
+            aria-label={`Close ${title}`}
+          >
+            <Icon name="close" className="size-4" />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      </aside>
+    </div>
+  )
+}
+
 function EmptyImage({ title }: { title: string }) {
   return (
     <div className="grid h-full w-full place-items-center bg-[#e9e1d5] text-sm font-semibold text-[#52705e]">
@@ -303,6 +342,8 @@ export default function MarketplaceApp({
   const [chatMessages, setChatMessages] = useState([
     { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
   ])
+  const [shareItem, setShareItem] = useState<ListingCard | null>(null)
+  const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
 
   const filtered = useMemo(
     () =>
@@ -321,6 +362,16 @@ export default function MarketplaceApp({
 
   const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
   const unreadCount = notifications.filter((item) => !item.read).length
+  const shareUsers = useMemo(() => {
+    const users = new Map<
+      string,
+      { id: string; displayName: string; username: string; location: string }
+    >()
+    listings.forEach((listing) => {
+      if (listing.seller.id !== currentUser?.id) users.set(listing.seller.id, listing.seller)
+    })
+    return Array.from(users.values())
+  }, [listings, currentUser?.id])
 
   useEffect(() => {
     if (initialUser) setCurrentUser(initialUser)
@@ -339,6 +390,13 @@ export default function MarketplaceApp({
       }
     })
   }, [initialUser, router])
+
+  useEffect(() => {
+    const slug = new URLSearchParams(window.location.search).get('item')
+    if (!slug) return
+    const linkedListing = listings.find((listing) => listing.slug === slug)
+    if (linkedListing) setSelected(linkedListing)
+  }, [listings])
 
   function finish(result: ActionResult, close = false) {
     setToast(result.message)
@@ -477,6 +535,49 @@ export default function MarketplaceApp({
     setToast('AI suggestions applied. Review and edit anything before publishing.')
   }
 
+  function productShareURL(listing: ListingCard) {
+    const url = new URL(window.location.href)
+    url.search = ''
+    url.hash = ''
+    url.searchParams.set('item', listing.slug)
+    return url.toString()
+  }
+
+  async function copyProductLink(listing: ListingCard) {
+    const link = productShareURL(listing)
+    try {
+      await navigator.clipboard.writeText(link)
+    } catch {
+      const textarea = document.createElement('textarea')
+      textarea.value = link
+      textarea.setAttribute('readonly', '')
+      textarea.className = 'fixed left-[-9999px]'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      textarea.remove()
+    }
+    setToast('Product link copied successfully.')
+    window.setTimeout(() => setToast(''), 3200)
+  }
+
+  function deliverProductShare() {
+    if (!shareItem) return
+    if (!shareRecipients.size) {
+      setToast('Select at least one user to share with.')
+      window.setTimeout(() => setToast(''), 3200)
+      return
+    }
+    setToast(
+      `${shareItem.title} delivered to ${shareRecipients.size} ${
+        shareRecipients.size === 1 ? 'user' : 'users'
+      }.`,
+    )
+    setShareItem(null)
+    setShareRecipients(new Set())
+    window.setTimeout(() => setToast(''), 3200)
+  }
+
   return (
     <div className="min-h-screen bg-[#f5f1e8] text-[#18392f]">
       <header className="sticky top-0 z-40 border-b border-[#18392f]/10 bg-[#f5f1e8]/90 backdrop-blur-xl">
@@ -524,6 +625,13 @@ export default function MarketplaceApp({
             </button>
           </div>
 
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('inbox')}
+            aria-label="Open chat"
+          >
+            <Icon name="message" className="size-[1.15rem]" />
+          </button>
           <button
             className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
             onClick={() => requireAccount('account')}
@@ -645,9 +753,10 @@ export default function MarketplaceApp({
                       </button>
                       <button
                         className="flex flex-col items-center gap-1 text-[10px] font-bold"
-                        onClick={() =>
-                          navigator.share?.({ title: listing.title, url: window.location.href })
-                        }
+                        onClick={() => {
+                          setShareItem(listing)
+                          setShareRecipients(new Set())
+                        }}
                       >
                         <span className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md">
                           <Icon name="share" />
@@ -903,7 +1012,18 @@ export default function MarketplaceApp({
                 <span>{conditionLabels[selected.condition]}</span>
               </div>
               <h2 className="mt-3 pr-10 font-serif text-4xl leading-none">{selected.title}</h2>
-              <p className="mt-4 font-serif text-3xl">${selected.price}</p>
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <p className="font-serif text-3xl">${selected.price}</p>
+                <button
+                  className="flex items-center gap-2 rounded-xl border border-[#18392f]/12 px-3 py-2 text-[10px] font-bold"
+                  onClick={() => {
+                    setShareItem(selected)
+                    setShareRecipients(new Set())
+                  }}
+                >
+                  <Icon name="share" className="size-4" /> Share
+                </button>
+              </div>
               <p className="mt-5 text-sm leading-7 text-[#52705e]">{selected.description}</p>
               <div className="mt-6 flex items-center gap-3 border-y border-[#18392f]/10 py-4">
                 <span className="grid size-11 place-items-center rounded-full bg-[#efb856] text-sm font-extrabold">
@@ -1049,6 +1169,110 @@ export default function MarketplaceApp({
                 </form>
               </details>
             </div>
+          </div>
+        </Sheet>
+      )}
+
+      {shareItem && (
+        <Sheet
+          title={`Share ${shareItem.title}`}
+          onClose={() => {
+            setShareItem(null)
+            setShareRecipients(new Set())
+          }}
+        >
+          <div className="p-6 sm:p-9">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+              Share product
+            </p>
+            <div className="mt-4 flex items-center gap-4 rounded-xl bg-[#f4efe5] p-3">
+              <div className="relative size-20 overflow-hidden rounded-lg bg-[#e7decf]">
+                {shareItem.images[0] ? (
+                  <Image
+                    src={shareItem.images[0].url}
+                    alt={shareItem.images[0].alt}
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <EmptyImage title={shareItem.title} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-serif text-2xl">{shareItem.title}</h2>
+                <p className="mt-1 text-sm font-bold">${shareItem.price}</p>
+                <p className="mt-1 truncate text-[10px] text-[#718078]">{shareItem.location}</p>
+              </div>
+            </div>
+
+            <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#52705e]">
+              Product link
+              <div className="mt-2 flex gap-2">
+                <input
+                  className="min-w-0 flex-1 rounded-xl border border-[#18392f]/12 bg-white px-3 text-[10px] text-[#52705e]"
+                  readOnly
+                  value={productShareURL(shareItem)}
+                />
+                <button
+                  type="button"
+                  className="rounded-xl bg-[#18392f] px-4 text-xs font-bold normal-case tracking-normal text-white"
+                  onClick={() => copyProductLink(shareItem)}
+                >
+                  Copy
+                </button>
+              </div>
+            </label>
+
+            <div className="mt-6">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-extrabold">Send to NextHand users</p>
+                <span className="text-[10px] text-[#718078]">{shareRecipients.size} selected</span>
+              </div>
+              <div className="mt-3 grid max-h-64 gap-2 overflow-y-auto">
+                {shareUsers.map((user) => {
+                  const checked = shareRecipients.has(user.id)
+                  return (
+                    <label
+                      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${
+                        checked ? 'border-[#d8704b] bg-[#d8704b]/8' : 'border-[#18392f]/10 bg-white'
+                      }`}
+                      key={user.id}
+                    >
+                      <input
+                        type="checkbox"
+                        className="accent-[#d8704b]"
+                        checked={checked}
+                        onChange={() =>
+                          setShareRecipients((current) => {
+                            const next = new Set(current)
+                            if (next.has(user.id)) next.delete(user.id)
+                            else next.add(user.id)
+                            return next
+                          })
+                        }
+                      />
+                      <span className="grid size-9 place-items-center rounded-full bg-[#efb856] text-xs font-extrabold">
+                        {user.displayName[0]}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <strong className="block text-xs">{user.displayName}</strong>
+                        <span className="block text-[10px] text-[#718078]">
+                          @{user.username} · {user.location}
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+            <button
+              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#d8704b] text-sm font-bold text-white"
+              onClick={deliverProductShare}
+            >
+              <Icon name="send" className="size-4" />
+              Deliver product
+            </button>
           </div>
         </Sheet>
       )}
@@ -1681,7 +1905,7 @@ export default function MarketplaceApp({
       )}
 
       {panel === 'inbox' && currentUser && (
-        <Sheet title="Inbox" onClose={() => setPanel(null)}>
+        <SideDrawer title="Inbox" onClose={() => setPanel(null)}>
           <div className="p-6 sm:p-9">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
               Messages
@@ -1735,11 +1959,11 @@ export default function MarketplaceApp({
               )}
             </div>
           </div>
-        </Sheet>
+        </SideDrawer>
       )}
 
       {panel === 'chat' && activeChat && (
-        <Sheet title={`Chat with ${activeChat.participant}`} onClose={() => setPanel('inbox')}>
+        <SideDrawer title={`Chat with ${activeChat.participant}`} onClose={() => setPanel('inbox')}>
           <div className="flex min-h-[34rem] flex-col p-6 sm:p-8">
             <div className="border-b border-[#18392f]/10 pb-4">
               <p className="text-sm font-bold">{activeChat.participant}</p>
@@ -1787,7 +2011,7 @@ export default function MarketplaceApp({
               </button>
             </form>
           </div>
-        </Sheet>
+        </SideDrawer>
       )}
 
       {panel === 'verify' && currentUser && (

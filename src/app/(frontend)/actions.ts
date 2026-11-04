@@ -627,7 +627,7 @@ export async function submitSellerIdentityAction(formData: FormData): Promise<Ac
     return {
       ok: true,
       sellerApproved: true,
-      message: 'Seller identity approved for this prototype. You can now create listings.',
+      message: 'Congratulations, you are allowed to start selling items on NextHand.',
     }
   } catch {
     return { ok: false, message: 'A seller identity already exists or could not be submitted.' }

@@ -316,6 +316,7 @@ export default function MarketplaceApp({
   const [isPending, startTransition] = useTransition()
   const [currentUser, setCurrentUser] = useState(initialUser)
   const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+  const [sellerJustApproved, setSellerJustApproved] = useState(false)
   const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
   const demoSessionAttempted = useRef(false)
   const [mode, setMode] = useState<'feed' | 'market'>('feed')
@@ -479,7 +480,11 @@ export default function MarketplaceApp({
   }
 
   function openSelling() {
-    requireAccount(sellerApproved ? 'sell' : 'seller')
+    if (sellerApproved) {
+      requireAccount('sell')
+      return
+    }
+    requireAccount('seller', () => setSellerJustApproved(false))
   }
 
   function toggleSaved(listing: ListingCard) {
@@ -1541,143 +1546,172 @@ export default function MarketplaceApp({
 
       {panel === 'seller' && currentUser && (
         <Sheet title="Register seller identity" onClose={() => setPanel(null)} wide>
-          <div className="grid md:grid-cols-[0.75fr_1.25fr]">
-            <div className="bg-[#18392f] p-7 text-white sm:p-10">
-              <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
-                Buyer → seller
-              </span>
-              <h2 className="mt-6 font-serif text-4xl leading-none">
-                Selling requires a trusted identity.
-              </h2>
-              <p className="mt-4 text-sm leading-7 text-white/65">
-                Normal accounts can browse, save, chat, and buy. Before listing products, provide
-                your selling experience and proof that you own or have sold similar items.
-              </p>
-              <div className="mt-7 grid gap-3 text-xs text-white/75">
-                <p>1. Tell us about your selling experience</p>
-                <p>2. Select the categories you understand</p>
-                <p>3. Describe or upload seller proof</p>
-                <p>4. Accept marketplace selling policies</p>
+          {sellerJustApproved ? (
+            <div className="grid min-h-[34rem] place-items-center bg-[#18392f] p-7 text-center text-white sm:p-12">
+              <div className="max-w-xl">
+                <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#efb856] text-[#18392f]">
+                  <Icon name="spark" className="size-7" />
+                </span>
+                <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#efb856]">
+                  Seller identity approved
+                </p>
+                <h2 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">
+                  Congratulations, you are allowed to start selling items on NextHand.
+                </h2>
+                <p className="mx-auto mt-5 max-w-md text-sm leading-7 text-white/65">
+                  Your prototype seller profile is active. Close this message, then click Sell again
+                  whenever you are ready to create and publish your first marketplace listing.
+                </p>
+                <button
+                  className="mt-8 min-h-12 rounded-xl bg-[#d8704b] px-8 text-sm font-bold text-white"
+                  onClick={() => setPanel(null)}
+                >
+                  Got it
+                </button>
               </div>
-              <p className="mt-7 rounded-xl border border-white/15 p-3 text-[10px] leading-5 text-white/55">
-                Prototype review is completed instantly. A production version would use manual or
-                supported identity verification.
-              </p>
             </div>
-            <form
-              className="grid gap-4 p-6 sm:p-9"
-              onSubmit={(event) => {
-                event.preventDefault()
-                const data = new FormData(event.currentTarget)
-                startTransition(async () => {
-                  const result = await submitSellerIdentityAction(data)
-                  finish(result)
-                  if (result.ok && result.sellerApproved) {
-                    setSellerApproved(true)
-                    setPanel('sell')
-                  }
-                })
-              }}
-            >
-              <label className="grid gap-1.5 text-xs font-bold">
-                Seller or shop name
-                <input
-                  className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                  name="sellerName"
-                  defaultValue={currentUser.displayName}
-                  required
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
+          ) : (
+            <div className="grid md:grid-cols-[0.75fr_1.25fr]">
+              <div className="bg-[#18392f] p-7 text-white sm:p-10">
+                <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
+                  Buyer → seller
+                </span>
+                <h2 className="mt-6 font-serif text-4xl leading-none">
+                  Selling requires a trusted identity.
+                </h2>
+                <p className="mt-4 text-sm leading-7 text-white/65">
+                  Normal accounts can browse, save, chat, and buy. Before listing products, provide
+                  your selling experience and proof that you own or have sold similar items.
+                </p>
+                <div className="mt-7 grid gap-3 text-xs text-white/75">
+                  <p>1. Tell us about your selling experience</p>
+                  <p>2. Select the categories you understand</p>
+                  <p>3. Describe or upload seller proof</p>
+                  <p>4. Accept marketplace selling policies</p>
+                </div>
+                <p className="mt-7 rounded-xl border border-white/15 p-3 text-[10px] leading-5 text-white/55">
+                  Prototype review is completed instantly. A production version would use manual or
+                  supported identity verification.
+                </p>
+              </div>
+              <form
+                className="grid gap-4 p-6 sm:p-9"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const data = new FormData(event.currentTarget)
+                  startTransition(async () => {
+                    const result = await submitSellerIdentityAction(data)
+                    finish(result)
+                    if (result.ok && result.sellerApproved) {
+                      setSellerApproved(true)
+                      setSellerJustApproved(true)
+                    }
+                  })
+                }}
+              >
                 <label className="grid gap-1.5 text-xs font-bold">
-                  Selling experience
-                  <select
-                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                    name="experience"
-                  >
-                    <option value="first-time">First-time seller</option>
-                    <option value="occasional">Occasional seller</option>
-                    <option value="experienced">Experienced seller</option>
-                    <option value="business">Small business</option>
-                  </select>
-                </label>
-                <label className="grid gap-1.5 text-xs font-bold">
-                  Years selling
+                  Seller or shop name
                   <input
                     className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                    name="yearsSelling"
-                    type="number"
-                    min="0"
-                    defaultValue="0"
+                    name="sellerName"
+                    defaultValue={currentUser.displayName}
+                    required
                   />
                 </label>
-              </div>
-              <fieldset>
-                <legend className="text-xs font-bold">Categories you plan to sell</legend>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {Object.entries(categoryLabels)
-                    .filter(([value]) => value !== 'all')
-                    .map(([value, label]) => (
-                      <label
-                        className="flex items-center gap-2 rounded-lg bg-[#f4efe5] p-2 text-[10px]"
-                        key={value}
-                      >
-                        <input
-                          type="checkbox"
-                          name="categories"
-                          value={value}
-                          className="accent-[#d8704b]"
-                        />
-                        {label}
-                      </label>
-                    ))}
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Selling experience
+                    <select
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="experience"
+                    >
+                      <option value="first-time">First-time seller</option>
+                      <option value="occasional">Occasional seller</option>
+                      <option value="experienced">Experienced seller</option>
+                      <option value="business">Small business</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Years selling
+                    <input
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="yearsSelling"
+                      type="number"
+                      min="0"
+                      defaultValue="0"
+                    />
+                  </label>
                 </div>
-              </fieldset>
-              <label className="grid gap-1.5 text-xs font-bold">
-                Your selling experience and motivation
-                <textarea
-                  className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
-                  name="sellingStory"
-                  rows={4}
-                  placeholder="Tell us what you have sold before, or why you want to start…"
-                  required
-                />
-              </label>
-              <label className="grid gap-1.5 text-xs font-bold">
-                Proof of selling or item ownership
-                <textarea
-                  className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
-                  name="proofDescription"
-                  rows={3}
-                  placeholder="Describe receipts, previous listings, owned inventory, or other proof…"
-                  required
-                />
-              </label>
-              <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-4 text-center text-xs font-bold">
-                Optional proof image
-                <input
-                  className="mt-2 text-[10px] font-normal"
-                  name="proofImage"
-                  type="file"
-                  accept="image/*"
-                />
-              </label>
-              <label className="flex items-start gap-3 text-xs leading-5 text-[#52705e]">
-                <input
-                  className="mt-1 accent-[#d8704b]"
-                  type="checkbox"
-                  name="policiesAccepted"
-                  value="true"
-                  required
-                />
-                I confirm the information is accurate and agree to list only authentic items I am
-                allowed to sell.
-              </label>
-              <button className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white">
-                Submit seller identity
-              </button>
-            </form>
-          </div>
+                <fieldset>
+                  <legend className="text-xs font-bold">Categories you plan to sell</legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {Object.entries(categoryLabels)
+                      .filter(([value]) => value !== 'all')
+                      .map(([value, label]) => (
+                        <label
+                          className="flex items-center gap-2 rounded-lg bg-[#f4efe5] p-2 text-[10px]"
+                          key={value}
+                        >
+                          <input
+                            type="checkbox"
+                            name="categories"
+                            value={value}
+                            className="accent-[#d8704b]"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                  </div>
+                </fieldset>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Your selling experience and motivation
+                  <textarea
+                    className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
+                    name="sellingStory"
+                    rows={4}
+                    placeholder="Tell us what you have sold before, or why you want to start…"
+                    required
+                  />
+                </label>
+                <label className="grid gap-1.5 text-xs font-bold">
+                  Proof of selling or item ownership
+                  <textarea
+                    className="rounded-xl border border-[#18392f]/12 p-3 text-sm"
+                    name="proofDescription"
+                    rows={3}
+                    placeholder="Describe receipts, previous listings, owned inventory, or other proof…"
+                    required
+                  />
+                </label>
+                <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-4 text-center text-xs font-bold">
+                  Optional proof image
+                  <input
+                    className="mt-2 text-[10px] font-normal"
+                    name="proofImage"
+                    type="file"
+                    accept="image/*"
+                  />
+                </label>
+                <label className="flex items-start gap-3 text-xs leading-5 text-[#52705e]">
+                  <input
+                    className="mt-1 accent-[#d8704b]"
+                    type="checkbox"
+                    name="policiesAccepted"
+                    value="true"
+                    required
+                  />
+                  I confirm the information is accurate and agree to list only authentic items I am
+                  allowed to sell.
+                </label>
+                <button
+                  disabled={isPending}
+                  className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {isPending ? 'Reviewing…' : 'Submit seller identity'}
+                </button>
+              </form>
+            </div>
+          )}
         </Sheet>
       )}
 
@@ -2474,9 +2508,7 @@ export default function MarketplaceApp({
               <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-red-700">
                 Help keep NextHand safe
               </p>
-              <h2 className="mt-2 font-serif text-2xl text-[#18392f]">
-                Report this listing
-              </h2>
+              <h2 className="mt-2 font-serif text-2xl text-[#18392f]">Report this listing</h2>
               <p className="mt-2 text-xs leading-5 text-[#718078]">
                 Tell us what is wrong with this listing. Our safety team will review your report.
               </p>

@@ -195,7 +195,9 @@ export default async function HomePage() {
         user,
         depth: 0,
         limit: 1,
-        where: { status: { equals: 'approved' } },
+        where: {
+          and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+        },
       }),
     ])
     sellerApproved = sellerResult.docs.length > 0

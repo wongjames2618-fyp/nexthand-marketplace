@@ -1,5 +1,6 @@
 import type {
   Access,
+  CollectionAfterChangeHook,
   CollectionBeforeChangeHook,
   CollectionConfig,
   FieldAccess,
@@ -48,9 +49,38 @@ const categoryOptions = [
 ]
 
 const readVisibleListings: Access = ({ req }) => {
-  const visible: Where[] = [{ status: { equals: 'active' } }]
+  const visible: Where[] = [{ status: { in: ['active', 'reserved', 'sold'] } }]
   if (isAppUser(req.user)) visible.push({ seller: { equals: req.user!.id } })
   return { or: visible }
+}
+
+const syncListingSaleStatus: CollectionAfterChangeHook = async ({
+  doc,
+  operation,
+  previousDoc,
+  req,
+}) => {
+  const listingID = relationID(doc.listing)
+  if (!listingID) return doc
+
+  let status: 'active' | 'reserved' | 'sold' | undefined
+  if (operation === 'create') status = 'reserved'
+  if (operation === 'update' && doc.status === 'completed' && previousDoc?.status !== 'completed') {
+    status = 'sold'
+  }
+  if (operation === 'update' && doc.status === 'cancelled' && previousDoc?.status !== 'cancelled') {
+    status = 'active'
+  }
+  if (!status) return doc
+
+  await req.payload.update({
+    collection: 'listings',
+    id: listingID,
+    overrideAccess: true,
+    req,
+    data: { status },
+  })
+  return doc
 }
 
 const approvedSeller: Access = async ({ req }) => {
@@ -568,6 +598,7 @@ export const Transactions: CollectionConfig = {
     delete: () => false,
   },
   hooks: {
+    afterChange: [syncListingSaleStatus],
     beforeValidate: [
       async ({ data, operation, req }) => {
         if (!data || operation !== 'create' || !isAppUser(req.user)) return data

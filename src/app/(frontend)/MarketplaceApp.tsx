@@ -208,6 +208,20 @@ const conditionLabels: Record<string, string> = {
   fair: 'Fair',
 }
 
+const listingStatusLabels: Record<string, string> = {
+  active: 'Available',
+  reserved: 'Sale pending',
+  sold: 'Sold',
+  paused: 'Paused',
+}
+
+function listingStatusClass(status: string) {
+  if (status === 'sold') return 'bg-[#18392f] text-white'
+  if (status === 'reserved') return 'bg-[#efb856] text-[#18392f]'
+  if (status === 'paused') return 'bg-[#718078] text-white'
+  return 'bg-emerald-100 text-emerald-800'
+}
+
 function Sheet({
   children,
   title,
@@ -380,7 +394,7 @@ export default function MarketplaceApp({
           (category === 'all' || listing.category === category) &&
           (condition === 'all' || listing.condition === condition) &&
           listing.price <= maxPrice &&
-          listing.status === 'active'
+          listing.status !== 'paused'
         )
       }),
     [listings, query, category, condition, maxPrice],
@@ -744,12 +758,17 @@ export default function MarketplaceApp({
                       fill
                       priority={index < 2}
                       sizes="(max-width: 768px) 100vw, 1024px"
-                      className="object-cover"
+                      className={`object-cover ${listing.status === 'sold' ? 'grayscale' : ''}`}
                     />
                   ) : (
                     <EmptyImage title={listing.title} />
                   )}
                   <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-[#071612]/90" />
+                  <span
+                    className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] shadow-lg sm:left-10 sm:top-8 ${listingStatusClass(listing.status)}`}
+                  >
+                    {listingStatusLabels[listing.status] ?? listing.status}
+                  </span>
                   <div className="absolute inset-x-0 bottom-0 flex items-end gap-4 p-5 pb-8 sm:p-10">
                     <div className="min-w-0 flex-1 text-white">
                       <div className="mb-3 flex items-center gap-2">
@@ -809,7 +828,7 @@ export default function MarketplaceApp({
                         <span className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md">
                           <Icon name="message" />
                         </span>
-                        Offer
+                        {listing.status === 'active' ? 'Offer' : 'Details'}
                       </button>
                       <button
                         className="flex flex-col items-center gap-1 text-[10px] font-bold"
@@ -961,7 +980,7 @@ export default function MarketplaceApp({
                             alt={listing.images[0].alt}
                             fill
                             sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 20vw"
-                            className="object-cover transition duration-500 group-hover:scale-[1.04]"
+                            className={`object-cover transition duration-500 group-hover:scale-[1.04] ${listing.status === 'sold' ? 'grayscale' : ''}`}
                           />
                         ) : (
                           <EmptyImage title={listing.title} />
@@ -977,6 +996,11 @@ export default function MarketplaceApp({
                             filled={saved.has(listing.id)}
                           />
                         </button>
+                        <span
+                          className={`absolute left-2.5 top-2.5 z-20 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.08em] ${listingStatusClass(listing.status)}`}
+                        >
+                          {listingStatusLabels[listing.status] ?? listing.status}
+                        </span>
                         <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#fffdf7]/90 px-2 py-1 text-[9px] font-bold text-[#52705e] backdrop-blur">
                           {conditionLabels[listing.condition]}
                         </span>
@@ -1087,6 +1111,11 @@ export default function MarketplaceApp({
                   {selected.images.length} photos
                 </span>
               )}
+              <span
+                className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] shadow-lg ${listingStatusClass(selected.status)}`}
+              >
+                {listingStatusLabels[selected.status] ?? selected.status}
+              </span>
             </div>
             <div className="p-6 sm:p-9">
               <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#d8704b]">
@@ -1161,7 +1190,8 @@ export default function MarketplaceApp({
               </div>
               <div className="mt-5 grid grid-cols-3 gap-2">
                 <button
-                  className="flex min-h-12 items-center justify-center rounded-xl bg-[#d8704b] text-xs font-bold text-white"
+                  disabled={selected.status !== 'active'}
+                  className="flex min-h-12 items-center justify-center rounded-xl bg-[#d8704b] text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-[#718078]"
                   onClick={() => {
                     const openCheckout = () => {
                       setCheckoutItem(selected)
@@ -1172,7 +1202,11 @@ export default function MarketplaceApp({
                     requireAccount(undefined, openCheckout)
                   }}
                 >
-                  Buy now
+                  {selected.status === 'sold'
+                    ? 'Sold'
+                    : selected.status === 'reserved'
+                      ? 'Sale pending'
+                      : 'Buy now'}
                 </button>
                 <button
                   className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
@@ -1199,44 +1233,58 @@ export default function MarketplaceApp({
                   <Icon name="heart" className="size-4" filled={saved.has(selected.id)} /> Save
                 </button>
               </div>
-              <form
-                className="mt-5 rounded-xl bg-[#f4efe5] p-4"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (!requireAccount()) return
-                  runAction(() => createOfferAction(new FormData(event.currentTarget)))
-                }}
-              >
-                <input type="hidden" name="listingId" value={selected.id} />
-                <div className="flex items-center justify-between gap-3">
-                  <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
-                    Your offer
-                  </label>
-                  <span className="text-[9px] text-[#718078]">
-                    Suggested RM {selected.suggestedLow}–RM {selected.suggestedHigh}
-                  </span>
+              {selected.status === 'active' ? (
+                <form
+                  className="mt-5 rounded-xl bg-[#f4efe5] p-4"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (!requireAccount()) return
+                    runAction(() => createOfferAction(new FormData(event.currentTarget)))
+                  }}
+                >
+                  <input type="hidden" name="listingId" value={selected.id} />
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
+                      Your offer
+                    </label>
+                    <span className="text-[9px] text-[#718078]">
+                      Suggested RM {selected.suggestedLow}–RM {selected.suggestedHigh}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[10px] leading-4 text-[#718078]">
+                    Based on {conditionLabels[selected.condition].toLowerCase()} condition and
+                    recent market estimates. Offers near this range are more likely to be accepted.
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <span className="grid h-11 place-items-center text-xs font-bold">RM</span>
+                    <input
+                      className="min-w-0 flex-1 rounded-lg border border-[#18392f]/10 bg-white px-3 text-sm outline-none"
+                      name="amount"
+                      type="number"
+                      min="1"
+                      defaultValue={Math.round(selected.price * 0.88)}
+                    />
+                    <button
+                      disabled={isPending}
+                      className="rounded-lg bg-[#d8704b] px-4 text-xs font-bold text-white"
+                    >
+                      Send offer
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="mt-5 rounded-xl bg-[#f4efe5] p-4">
+                  <p className="text-xs font-bold">
+                    {selected.status === 'sold'
+                      ? 'This item has been sold.'
+                      : 'A sale is currently in progress.'}
+                  </p>
+                  <p className="mt-1 text-[10px] leading-5 text-[#718078]">
+                    You can keep it saved for reference, but checkout and new offers are
+                    unavailable.
+                  </p>
                 </div>
-                <p className="mt-2 text-[10px] leading-4 text-[#718078]">
-                  Based on {conditionLabels[selected.condition].toLowerCase()} condition and recent
-                  market estimates. Offers near this range are more likely to be accepted.
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <span className="grid h-11 place-items-center text-xs font-bold">RM</span>
-                  <input
-                    className="min-w-0 flex-1 rounded-lg border border-[#18392f]/10 bg-white px-3 text-sm outline-none"
-                    name="amount"
-                    type="number"
-                    min="1"
-                    defaultValue={Math.round(selected.price * 0.88)}
-                  />
-                  <button
-                    disabled={isPending}
-                    className="rounded-lg bg-[#d8704b] px-4 text-xs font-bold text-white"
-                  >
-                    Send offer
-                  </button>
-                </div>
-              </form>
+              )}
             </div>
           </div>
         </SideDrawer>
@@ -2077,7 +2125,8 @@ export default function MarketplaceApp({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-bold">{listing.title}</p>
                           <p className="mt-1 text-[10px] text-[#718078]">
-                            RM {listing.price} · {listing.status}
+                            RM {listing.price} ·{' '}
+                            {listingStatusLabels[listing.status] ?? listing.status}
                           </p>
                         </div>
                         <button
@@ -2330,6 +2379,11 @@ export default function MarketplaceApp({
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-xs">{listing.title}</strong>
                         <span className="mt-1 block text-sm font-bold">RM {listing.price}</span>
+                        <span
+                          className={`mt-1 inline-flex rounded-full px-2 py-1 text-[8px] font-extrabold uppercase tracking-[0.08em] ${listingStatusClass(listing.status)}`}
+                        >
+                          {listingStatusLabels[listing.status] ?? listing.status}
+                        </span>
                         <span className="mt-1 block truncate text-[10px] text-[#718078]">
                           {listing.location}
                         </span>

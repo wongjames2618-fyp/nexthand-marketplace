@@ -1,9 +1,11 @@
 'use client'
 
 import Image from 'next/image'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import {
+  blockUserAction,
   continueAsDemoAction,
   createListingAction,
   createOfferAction,
@@ -335,6 +337,7 @@ export default function MarketplaceApp({
   const demoSessionAttempted = useRef(false)
   const [mode, setMode] = useState<'feed' | 'market'>('feed')
   const [query, setQuery] = useState('')
+  const [imageSearchName, setImageSearchName] = useState('')
   const [category, setCategory] = useState('all')
   const [condition, setCondition] = useState('all')
   const [maxPrice, setMaxPrice] = useState(500)
@@ -394,7 +397,7 @@ export default function MarketplaceApp({
           (category === 'all' || listing.category === category) &&
           (condition === 'all' || listing.condition === condition) &&
           listing.price <= maxPrice &&
-          listing.status !== 'paused'
+          listing.status === 'active'
         )
       }),
     [listings, query, category, condition, maxPrice],
@@ -402,6 +405,30 @@ export default function MarketplaceApp({
 
   const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
   const unreadCount = notifications.filter((item) => !item.read).length
+  const ranked = useMemo(() => {
+    const qualityScore: Record<string, number> = { new: 24, 'like-new': 22, good: 17, fair: 10 }
+    const userState = currentUser?.location.split(',').at(-1)?.trim().toLowerCase()
+
+    return [...filtered].sort((left, right) => {
+      const score = (listing: ListingCard) => {
+        const affordability = Math.max(0, 28 - (listing.price / Math.max(maxPrice, 1)) * 18)
+        const nearby =
+          userState && listing.location.toLowerCase().includes(userState)
+            ? 24
+            : listing.location.toLowerCase().includes('selangor')
+              ? 15
+              : 9
+        const quality = qualityScore[listing.condition] ?? 12
+        const trust =
+          Math.min(18, listing.seller.rating * 3) +
+          (listing.seller.verificationStatus === 'verified' ? 6 : 0)
+        const preference = saved.has(listing.id) ? 12 : listing.demandLevel === 'high' ? 6 : 0
+        return affordability + nearby + quality + trust + preference
+      }
+
+      return score(right) - score(left)
+    })
+  }, [currentUser?.location, filtered, maxPrice, saved])
   const shareUsers = useMemo(() => {
     const users = new Map<
       string,
@@ -499,6 +526,31 @@ export default function MarketplaceApp({
       return
     }
     requireAccount('seller', () => setSellerJustApproved(false))
+  }
+
+  function runPrototypeImageSearch(files: FileList | null) {
+    const file = files?.[0]
+    if (!file) return
+    const filename = file.name.toLowerCase()
+    const inferredCategory = filename.match(/camera|phone|laptop|computer|headphone|mouse/)
+      ? 'tech'
+      : filename.match(/book|textbook|novel/)
+        ? 'books'
+        : filename.match(/shirt|shoe|dress|bag/)
+          ? 'fashion'
+          : filename.match(/chair|table|lamp|desk/)
+            ? 'home'
+            : 'all'
+    setImageSearchName(file.name)
+    setCategory(inferredCategory)
+    setQuery('')
+    setMode('market')
+    setToast(
+      inferredCategory === 'all'
+        ? 'Image analysed. Similar marketplace candidates are ranked first.'
+        : `Image analysed as ${categoryLabels[inferredCategory].toLowerCase()}. Similar items are ready.`,
+    )
+    window.setTimeout(() => setToast(''), 3200)
   }
 
   function toggleSaved(listing: ListingCard) {
@@ -663,7 +715,7 @@ export default function MarketplaceApp({
             <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
           </button>
 
-          <label className="mx-auto flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] px-3 text-[#52705e]">
+          <div className="mx-auto flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] px-3 text-[#52705e]">
             <Icon name="search" className="size-4" />
             <input
               className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#718078]"
@@ -675,7 +727,21 @@ export default function MarketplaceApp({
             <span className="hidden rounded-md border border-[#18392f]/10 px-1.5 py-0.5 text-[10px] sm:block">
               ⌘ K
             </span>
-          </label>
+            <span className="h-5 w-px bg-[#18392f]/10" />
+            <label
+              className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#f4efe5] text-[#18392f]"
+              title="Prototype image search"
+            >
+              <Icon name="spark" className="size-4" />
+              <span className="sr-only">Search with an image</span>
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                onChange={(event) => runPrototypeImageSearch(event.target.files)}
+              />
+            </label>
+          </div>
 
           <div className="hidden items-center gap-1 rounded-xl bg-[#e8e0d4] p-1 md:flex">
             <button
@@ -691,6 +757,15 @@ export default function MarketplaceApp({
               <Icon name="grid" className="size-4" /> Marketplace
             </button>
           </div>
+
+          <Link
+            className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] text-xs font-bold text-[#18392f] lg:w-auto lg:px-3"
+            href="/campus-market"
+            aria-label="Open 3D campus market"
+          >
+            <Icon name="map" className="size-4" />
+            <span className="hidden lg:inline">3D campus</span>
+          </Link>
 
           <button
             className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
@@ -745,8 +820,8 @@ export default function MarketplaceApp({
       {mode === 'feed' ? (
         <main className="bg-[#102e25]">
           <div className="mx-auto h-[calc(100svh-4.75rem)] max-w-[1600px] snap-y snap-mandatory overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {filtered.length ? (
-              filtered.map((listing, index) => (
+            {ranked.length ? (
+              ranked.map((listing, index) => (
                 <article
                   className="relative mx-auto h-[calc(100svh-4.75rem)] min-h-[38rem] w-full snap-start overflow-hidden md:max-w-5xl md:border-x md:border-white/10"
                   key={listing.id}
@@ -868,7 +943,7 @@ export default function MarketplaceApp({
                     </div>
                   </div>
                   <div className="absolute right-4 top-4 rounded-full bg-black/30 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur-md">
-                    {index + 1} / {filtered.length}
+                    {index + 1} / {ranked.length}
                   </div>
                 </article>
               ))
@@ -895,8 +970,48 @@ export default function MarketplaceApp({
                 More to discover, less to waste.
               </h1>
             </div>
-            <p className="text-xs font-semibold text-[#52705e]">{filtered.length} items nearby</p>
+            <p className="text-xs font-semibold text-[#52705e]">
+              {ranked.length} active items nearby
+            </p>
           </div>
+
+          <section className="mb-6 grid gap-4 rounded-2xl bg-[#18392f] p-5 text-[#fffdf7] sm:grid-cols-[1fr_auto] sm:items-center sm:p-6">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#efb856]">
+                Personalized · quantum-assisted optimization prototype
+              </p>
+              <h2 className="mt-2 font-serif text-2xl">Balanced for your priorities.</h2>
+              <p className="mt-2 max-w-3xl text-xs leading-5 text-white/70">
+                Candidate products are ranked using affordability, nearby availability, item
+                quality, seller trust, saved items, and current search preferences. This prototype
+                simulates the proposed multi-factor optimization classically; it does not connect to
+                quantum hardware.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[9px] font-bold uppercase tracking-wider">
+              {['Budget', 'Distance', 'Quality', 'Trust'].map((factor) => (
+                <span className="rounded-full bg-white/10 px-3 py-1.5" key={factor}>
+                  {factor}
+                </span>
+              ))}
+            </div>
+          </section>
+          {imageSearchName && (
+            <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#d8704b]/20 bg-[#d8704b]/10 px-4 py-3 text-xs">
+              <span>
+                Visual search prototype: <strong>{imageSearchName}</strong>
+              </span>
+              <button
+                className="font-bold text-[#b84235]"
+                onClick={() => {
+                  setImageSearchName('')
+                  setCategory('all')
+                }}
+              >
+                Clear image
+              </button>
+            </div>
+          )}
 
           <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
             <aside className="h-fit rounded-2xl border border-[#18392f]/10 bg-[#fffdf7] p-5 lg:sticky lg:top-24">
@@ -964,9 +1079,9 @@ export default function MarketplaceApp({
             </aside>
 
             <section>
-              {filtered.length ? (
+              {ranked.length ? (
                 <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                  {filtered.map((listing) => (
+                  {ranked.map((listing, index) => (
                     <article className="group min-w-0" key={listing.id}>
                       <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#e7decf]">
                         <button
@@ -1004,6 +1119,11 @@ export default function MarketplaceApp({
                         <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#fffdf7]/90 px-2 py-1 text-[9px] font-bold text-[#52705e] backdrop-blur">
                           {conditionLabels[listing.condition]}
                         </span>
+                        {index < 3 && (
+                          <span className="absolute bottom-2.5 right-2.5 rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-extrabold uppercase tracking-wider text-white">
+                            Best balanced
+                          </span>
+                        )}
                       </div>
                       <button
                         className="mt-3 block w-full text-left"
@@ -1336,11 +1456,21 @@ export default function MarketplaceApp({
                 </strong>
               </div>
               <div className="mt-3 flex items-center justify-between text-xs">
+                <span className="text-[#718078]">Reviews</span>
+                <strong>{viewSeller.reviewCount} completed transaction reviews</strong>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
                 <span className="text-[#718078]">Account status</span>
                 <strong>
                   {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Seller approved'}
                 </strong>
               </div>
+              {viewSeller.verificationStatus === 'verified' && (
+                <div className="mt-3 flex items-center justify-between text-xs">
+                  <span className="text-[#718078]">University</span>
+                  <strong>Taylor&apos;s University</strong>
+                </div>
+              )}
             </div>
             {viewSeller.categories.length > 0 && (
               <div className="mt-5">
@@ -1385,6 +1515,27 @@ export default function MarketplaceApp({
             >
               <Icon name="message" className="size-4" /> Chat with seller
             </button>
+            <form
+              className="mt-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!requireAccount()) return
+                const data = new FormData(event.currentTarget)
+                startTransition(async () => {
+                  const result = await blockUserAction(data)
+                  finish(result)
+                  if (result.ok) setViewSeller(null)
+                })
+              }}
+            >
+              <input type="hidden" name="blockedUserId" value={viewSeller.id} />
+              <button
+                className="min-h-11 w-full rounded-xl border border-red-200 text-xs font-bold text-red-700"
+                disabled={isPending}
+              >
+                Block this user
+              </button>
+            </form>
           </div>
         </SideDrawer>
       )}
@@ -2031,6 +2182,16 @@ export default function MarketplaceApp({
                   />
                   {prototypeVerified ? 'Identity verified' : 'Not verified — start prototype check'}
                 </button>
+                {prototypeVerified && (
+                  <p className="mt-2 text-[10px] font-semibold text-[#52705e]">
+                    Taylor&apos;s University student ·{' '}
+                    {
+                      transactions.filter((transaction) => transaction.status === 'completed')
+                        .length
+                    }{' '}
+                    completed transactions
+                  </p>
+                )}
               </div>
               <button
                 className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
@@ -2644,14 +2805,15 @@ export default function MarketplaceApp({
               <>
                 <h2 className="mt-4 font-serif text-4xl">Build trust with buyers.</h2>
                 <p className="mt-3 text-sm leading-7 text-[#52705e]">
-                  This prototype demonstrates a supported identity-check flow. No document is
-                  uploaded or retained.
+                  This prototype demonstrates a supported student-status and identity-check flow. No
+                  document is uploaded or retained.
                 </p>
                 <div className="mt-6 grid gap-3">
                   {[
                     ['Email confirmed', 'Complete'],
                     ['Phone number', 'Complete'],
-                    ['Identity document', 'Ready to check'],
+                    ['Taylor’s University email', 'Complete'],
+                    ['Student ID document', 'Ready to check'],
                   ].map(([label, status]) => (
                     <div
                       className="flex items-center justify-between rounded-xl bg-[#f4efe5] p-4"
@@ -2701,7 +2863,8 @@ export default function MarketplaceApp({
                   </span>
                   <h2 className="mt-5 font-serif text-4xl">Verification complete.</h2>
                   <p className="mt-3 text-sm text-[#52705e]">
-                    Your prototype profile now displays verified status.
+                    Your profile now displays a student verification badge, Taylor&apos;s University
+                    affiliation, reviews, and completed-transaction reliability.
                   </p>
                   <button
                     className="mt-6 rounded-xl bg-[#18392f] px-5 py-3 text-xs font-bold text-white"

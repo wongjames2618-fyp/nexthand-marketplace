@@ -1,0 +1,3082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NextHand — 3D Campus Market Street & AI Prototype</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Real Three.js r128 Global Build -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1c1b19;
+      overscroll-behavior: none;
+      user-select: none;
+    }
+    #scene-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+    #scene-container canvas,
+    #studio-canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .custom-scroll {
+      -webkit-overflow-scrolling: touch;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f5f2ec;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #d6d0c4;
+      border-radius: 9999px;
+    }
+    @keyframes gentlePulse {
+      0%, 100% { transform: translate(-50%, 0) scale(1); }
+      50% { transform: translate(-50%, -2px) scale(1.02); }
+    }
+    .proximity-pill {
+      animation: gentlePulse 2s ease-in-out infinite;
+    }
+    /* Responsive Bottom Sheet on Mobile (<768px), Centered/Side Modal on Desktop */
+    @media (max-width: 767px) {
+      .adaptive-sheet-wrap {
+        align-items: flex-end !important;
+        justify-content: center !important;
+        padding: 0 !important;
+      }
+      .adaptive-sheet {
+        border-radius: 22px 22px 0 0 !important;
+        max-height: 90dvh !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="text-[#1C1B19]">
+
+  <!-- ===================================================================== -->
+  <!-- MAIN 3D WEBGL VIEWPORT                                                -->
+  <!-- ===================================================================== -->
+  <div id="scene-container"></div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP RESPONSIVE HUD BAR                                                -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Brand + Search Directory -->
+    <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-[#FAF8F5]/95 backdrop-blur-md border border-[#E5E0D8] shadow-lg rounded-2xl px-2.5 sm:px-3.5 py-2">
+      <div class="w-8 h-8 rounded-xl bg-[#1C1B19] text-[#FAF8F5] flex items-center justify-center font-extrabold text-xs tracking-tight shrink-0">
+        NH
+      </div>
+      <div class="hidden md:block leading-tight pr-1">
+        <div class="flex items-center gap-1.5">
+          <span class="font-bold text-sm tracking-tight text-[#1C1B19]">NextHand</span>
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">Taylor's</span>
+        </div>
+        <div class="text-[10px] text-stone-500">3D Campus Market • SDG 12</div>
+      </div>
+
+      <button onclick="openDirectoryModal()"
+        class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-xs font-medium text-[#1C1B19] transition cursor-pointer"
+        title="Search 40+ items & jump to any booth">
+        <svg class="w-3.5 h-3.5 text-stone-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <span class="hidden sm:inline">Search / Booths</span>
+      </button>
+    </div>
+
+    <!-- Center: Camera Toggle, Weather/Time Selector & Web Audio Visualizer -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-[#FAF8F5]/95 backdrop-blur-md border border-[#E5E0D8] shadow-lg rounded-2xl px-2 py-1.5">
+      <!-- 3rd / 1st Person Camera -->
+      <button id="btn-camera-toggle" onclick="toggleCameraMode()"
+        class="flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-xl bg-[#1C1B19] text-[#FAF8F5] text-xs font-semibold hover:bg-stone-800 transition cursor-pointer"
+        title="Toggle 3rd-Person / 1st-Person View (Shortcut: V)">
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="camera-mode-label" class="hidden sm:inline">3rd Person</span>
+        <span id="camera-mode-short" class="sm:hidden">3P</span>
+      </button>
+
+      <!-- Weather & Real-Time Clock Selector -->
+      <div class="relative">
+        <button id="btn-weather-menu" onclick="toggleWeatherDropdown()"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-xs font-semibold text-[#1C1B19] transition cursor-pointer"
+          title="Real-World Sun/Moon & Weather System">
+          <span id="weather-icon">☀️</span>
+          <span id="weather-clock-label" class="whitespace-nowrap">LIVE • --:--</span>
+        </button>
+        <div id="weather-dropdown" class="hidden absolute top-11 left-1/2 -translate-x-1/2 w-48 bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl shadow-2xl p-1.5 z-50 text-xs">
+          <button onclick="setWeatherPreset('live')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🕒 Live Real Time</span><span id="w-check-live" class="text-emerald-700 font-bold">✓</span>
+          </button>
+          <button onclick="setWeatherPreset('sunny')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>☀️ Sunny Day (12:00)</span><span id="w-check-sunny" class="text-emerald-700 font-bold hidden">✓</span>
+          </button>
+          <button onclick="setWeatherPreset('sunset')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🌅 Golden Sunset (18:15)</span><span id="w-check-sunset" class="text-emerald-700 font-bold hidden">✓</span>
+          </button>
+          <button onclick="setWeatherPreset('night')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🌙 Starry Night (21:30)</span><span id="w-check-night" class="text-emerald-700 font-bold hidden">✓</span>
+          </button>
+          <button onclick="setWeatherPreset('rain')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🌧️ Tropical Rain</span><span id="w-check-rain" class="text-emerald-700 font-bold hidden">✓</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Web Audio API Toggle + Live Frequency Visualizer -->
+      <div class="relative flex items-center">
+        <button id="btn-audio-toggle" onclick="toggleSpatialAudio()"
+          class="flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-l-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-xs font-semibold text-[#1C1B19] transition cursor-pointer"
+          title="Play / Pause NextHand Lounge BGM & Live Visualizer">
+          <span id="audio-status-dot" class="w-2 h-2 rounded-full bg-stone-400 shrink-0"></span>
+          <span id="audio-label" class="hidden lg:inline">BGM</span>
+          <canvas id="audio-visualizer" width="44" height="16" class="rounded bg-[#1C1B19] px-0.5"></canvas>
+        </button>
+        <button onclick="toggleAudioDropdown()"
+          class="px-1.5 py-1.5 min-h-[36px] rounded-r-xl bg-white hover:bg-stone-100 border-y border-r border-[#E5E0D8] text-[10px] font-bold text-stone-600 transition cursor-pointer"
+          title="Audio Source Options">▾</button>
+        <div id="audio-dropdown" class="hidden absolute top-11 right-0 w-56 bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1">
+          <button onclick="selectAudioSource('synth')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🎹 Lounge Bossa Synth</span><span id="a-check-synth" class="text-emerald-700 font-bold">✓</span>
+          </button>
+          <label class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>🎵 Load Custom MP3/WAV</span><span id="a-check-file" class="text-emerald-700 font-bold hidden">✓</span>
+            <input id="custom-bgm-input" type="file" accept="audio/*" onchange="loadCustomAudioTrack(event)" class="hidden" />
+          </label>
+          <div id="custom-bgm-name" class="hidden px-3 py-1 text-[10px] text-emerald-800 bg-emerald-50 rounded-lg truncate"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Saved, + Sell (AI Inspector), Help -->
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-[#FAF8F5]/95 backdrop-blur-md border border-[#E5E0D8] shadow-lg rounded-2xl px-2 py-1.5">
+      <button onclick="openSavedDrawer()"
+        class="flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-xs font-semibold text-[#1C1B19] transition cursor-pointer"
+        title="Saved Listings">
+        <span class="text-rose-600">♥</span>
+        <span id="saved-count-badge" class="px-1.5 py-0.2 rounded-full bg-[#1C1B19] text-white text-[10px]">0</span>
+      </button>
+
+      <button onclick="openSellAIModal()"
+        class="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
+        title="Multimodal AI Condition Inspector & Smart Listing Generator">
+        <span>+ Sell</span>
+        <span class="hidden md:inline text-[10px] bg-emerald-950/50 px-1.5 py-0.5 rounded-md">AI</span>
+      </button>
+
+      <button onclick="toggleHelpModal()"
+        class="w-9 h-9 rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-[#1C1B19] text-xs font-bold flex items-center justify-center transition cursor-pointer"
+        title="Controls & Guide">
+        ?
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- FLOATING BOOTH PROXIMITY ACTION PILL (THUMB-FRIENDLY)                 -->
+  <!-- ===================================================================== -->
+  <div id="proximity-prompt" class="hidden fixed bottom-24 md:bottom-8 left-1/2 z-20 pointer-events-auto proximity-pill w-[90%] max-w-sm">
+    <button onclick="interactWithNearestBooth()"
+      class="w-full flex items-center justify-between gap-3 bg-[#1C1B19]/95 text-[#FAF8F5] border border-amber-400/70 shadow-2xl rounded-2xl px-4 py-3 hover:bg-stone-800 transition cursor-pointer min-h-[54px]">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="px-2 py-1 rounded-lg bg-[#D97706] text-white font-bold text-[11px] shrink-0">E / Tap</span>
+        <div class="text-left truncate">
+          <div id="prompt-booth-name" class="text-sm font-bold leading-tight truncate">Visit: Tech & Monitors</div>
+          <div id="prompt-seller-info" class="text-[11px] text-stone-300 truncate">Aina • Verified Student • 5 Items</div>
+        </div>
+      </div>
+      <span class="text-xs font-bold text-amber-300 shrink-0">Browse →</span>
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIRTUAL THUMB JOYSTICK (MOBILE / TOUCH ADAPTIVE WALKING)              -->
+  <!-- ===================================================================== -->
+  <div id="joystick-zone"
+    class="fixed bottom-5 left-5 z-20 w-28 h-28 rounded-full bg-[#FAF8F5]/40 backdrop-blur-md border-2 border-[#FAF8F5]/70 shadow-xl flex items-center justify-center touch-none md:opacity-75 hover:opacity-100 transition">
+    <div id="joystick-knob"
+      class="w-12 h-12 rounded-full bg-[#1C1B19]/90 border-2 border-amber-400 shadow-lg flex items-center justify-center text-[10px] font-bold text-[#FAF8F5] pointer-events-none">
+      WALK
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM-RIGHT COMPACT STREET RADAR (DESKTOP / TABLET)                  -->
+  <!-- ===================================================================== -->
+  <div class="hidden sm:block fixed bottom-5 right-5 z-20 pointer-events-auto bg-[#FAF8F5]/95 backdrop-blur-md border border-[#E5E0D8] shadow-lg rounded-2xl p-2.5 w-44">
+    <div class="flex items-center justify-between mb-1">
+      <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Street Map</span>
+      <span id="booth-counter-label" class="text-[10px] font-semibold text-emerald-700">8/10 Booths</span>
+    </div>
+    <canvas id="minimap-canvas" width="160" height="110" class="w-full h-24 rounded-xl bg-stone-200 border border-[#E5E0D8]"></canvas>
+    <div class="mt-1 flex items-center justify-between text-[9px] text-stone-500 font-medium">
+      <span>WASD / Stick</span>
+      <span>Drag: Look</span>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION BANNER                                             -->
+  <!-- ===================================================================== -->
+  <div id="toast-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[70] bg-[#1C1B19] text-[#FAF8F5] text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl border border-stone-700 max-w-[90vw] text-center">
+    Action completed
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: BOOTH CATALOG DRAWER (SELLER PROFILE + 5 PRODUCTS GRID)      -->
+  <!-- ===================================================================== -->
+  <div id="booth-catalog-modal" class="hidden fixed inset-0 z-40 bg-stone-950/60 backdrop-blur-sm flex items-center justify-end p-0 md:p-5 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-xl h-full md:max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Sticky Header -->
+      <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="cat-booth-badge" class="px-2 py-0.5 rounded-lg bg-[#1C1B19] text-white text-[10px] font-bold">BOOTH #1</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] text-[10px] font-bold">✓ Taylor's Verified</span>
+          </div>
+          <h2 id="cat-booth-name" class="font-extrabold text-base sm:text-lg text-[#1C1B19] truncate mt-0.5">Desk & Study Hub</h2>
+        </div>
+        <button onclick="closeBoothCatalog()" class="w-10 h-10 rounded-full border border-[#E5E0D8] hover:bg-stone-100 flex items-center justify-center font-bold text-stone-700 shrink-0 cursor-pointer">✕</button>
+      </div>
+
+      <!-- Seller Info Strip -->
+      <div class="px-5 py-3 bg-[#F5F2EC] border-b border-[#E5E0D8] flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="cat-seller-avatar" class="w-10 h-10 rounded-full bg-[#1C1B19] text-[#FAF8F5] font-bold text-xs flex items-center justify-center shrink-0">FT</div>
+          <div class="min-w-0">
+            <div id="cat-seller-name" class="text-xs font-bold text-[#1C1B19] truncate">Felix Tan (@felix_taylors)</div>
+            <div id="cat-seller-meta" class="text-[11px] text-stone-600 truncate">★ 4.9 • 14 completed campus deals • Subang Jaya</div>
+          </div>
+        </div>
+        <button onclick="openSellerDirectChat()"
+          class="px-3.5 py-2 min-h-[38px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white text-xs font-semibold shrink-0 cursor-pointer">
+          💬 Chat Seller
+        </button>
+      </div>
+
+      <!-- 5-Product Grid -->
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-stone-500">Booth Showcase (Tap any item for 3D View)</span>
+          <span id="cat-item-count" class="text-xs font-semibold text-stone-700">5 items</span>
+        </div>
+        <div id="cat-products-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: FULL PRODUCT DETAIL + DEDICATED 3D ROTATING STUDIO VIEWER    -->
+  <!-- ===================================================================== -->
+  <div id="product-detail-modal" class="hidden fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-0 md:p-5 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Top Bar -->
+      <div class="px-4 sm:px-5 py-3.5 bg-white border-b border-[#E5E0D8] flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <button onclick="backToBoothCatalog()"
+            class="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-[#E5E0D8] hover:bg-stone-100 text-xs font-semibold text-stone-700 shrink-0 cursor-pointer">
+            ← Booth
+          </button>
+          <div class="min-w-0">
+            <h2 id="pd-title" class="font-bold text-sm sm:text-base text-[#1C1B19] truncate">Product Name</h2>
+            <p id="pd-subtitle" class="text-[11px] text-stone-500 truncate">Booth Name • Category • Condition</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openShareModal()" class="w-9 h-9 rounded-xl border border-[#E5E0D8] hover:bg-stone-100 flex items-center justify-center text-xs cursor-pointer" title="Share Listing">↗</button>
+          <button onclick="openReportModal()" class="w-9 h-9 rounded-xl border border-[#E5E0D8] hover:bg-rose-50 text-rose-700 flex items-center justify-center text-xs cursor-pointer" title="Report Listing">⚑</button>
+          <button onclick="closeProductDetail()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 flex items-center justify-center font-bold text-stone-700 cursor-pointer">✕</button>
+        </div>
+      </div>
+
+      <!-- Content Body -->
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- LEFT 7 COLS: 3D STUDIO VIEWER & PRODUCT PHOTO SWITCHER -->
+        <div class="lg:col-span-7 flex flex-col gap-2.5">
+          <!-- Mode Switcher -->
+          <div class="flex items-center justify-between bg-white border border-[#E5E0D8] rounded-2xl p-1.5">
+            <div class="flex items-center gap-1">
+              <button id="pd-tab-3d" onclick="switchProductVisualMode('3d')"
+                class="px-3.5 py-1.5 min-h-[34px] rounded-xl bg-[#1C1B19] text-white text-xs font-semibold transition cursor-pointer">
+                ✦ 3D Interactive View
+              </button>
+              <button id="pd-tab-photo" onclick="switchProductVisualMode('photo')"
+                class="px-3.5 py-1.5 min-h-[34px] rounded-xl text-stone-600 hover:bg-stone-100 text-xs font-semibold transition cursor-pointer">
+                📷 Product Photo
+              </button>
+            </div>
+            <span class="hidden sm:inline text-[10px] text-stone-500 pr-2">Drag to rotate 360°</span>
+          </div>
+
+          <!-- 3D Rotating Studio Stage -->
+          <div id="pd-3d-stage" class="relative w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-[#E5E0D8] bg-gradient-to-b from-[#EFECE6] via-[#F7F5F0] to-[#E5E0D8] shadow-inner">
+            <div id="studio-canvas-wrap" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+            <!-- Studio Controls Overlay (Phone-friendly) -->
+            <div class="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
+              <div class="pointer-events-auto flex items-center gap-1 bg-white/90 backdrop-blur border border-[#E5E0D8] rounded-xl p-1 shadow-sm">
+                <button onclick="studioZoom(-0.45)" class="w-8 h-8 rounded-lg hover:bg-stone-100 font-bold text-sm text-[#1C1B19] cursor-pointer" title="Zoom In">+</button>
+                <button onclick="studioZoom(0.45)" class="w-8 h-8 rounded-lg hover:bg-stone-100 font-bold text-sm text-[#1C1B19] cursor-pointer" title="Zoom Out">−</button>
+              </div>
+              <div class="pointer-events-auto flex items-center gap-1 bg-white/90 backdrop-blur border border-[#E5E0D8] rounded-xl p-1 shadow-sm">
+                <button id="btn-studio-autorotate" onclick="toggleStudioAutoRotate()"
+                  class="px-2.5 h-8 rounded-lg bg-[#1C1B19] text-white text-[11px] font-semibold cursor-pointer">Auto-Spin: ON</button>
+                <button onclick="resetStudioAngle()"
+                  class="px-2.5 h-8 rounded-lg hover:bg-stone-100 text-[#1C1B19] text-[11px] font-semibold cursor-pointer">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real Product Photo Stage (with guaranteed fallback) -->
+          <div id="pd-photo-stage" class="hidden relative w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-[#E5E0D8] bg-stone-100 flex items-center justify-center">
+            <img id="pd-photo-img" src="" alt="Product Photo" class="w-full h-full object-cover" />
+            <div class="absolute bottom-2.5 left-2.5 bg-[#1C1B19]/80 text-white text-[10px] font-medium px-2.5 py-1 rounded-lg backdrop-blur">
+              Verified Campus Listing Photo
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT 5 COLS: INFO, AI FAIR-PRICE CHECK, ACTIONS -->
+        <div class="lg:col-span-5 flex flex-col justify-between gap-3">
+          <div class="space-y-3">
+            <!-- Price & Condition -->
+            <div class="bg-white border border-[#E5E0D8] rounded-2xl p-4">
+              <div class="flex items-baseline justify-between gap-2">
+                <span id="pd-price" class="text-2xl font-extrabold text-[#1C1B19]">RM 45</span>
+                <span id="pd-condition" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-[#15803D]">Like New</span>
+              </div>
+              <p id="pd-desc" class="mt-2 text-xs text-stone-600 leading-relaxed">Description</p>
+              <div class="mt-2.5 pt-2.5 border-t border-stone-100 text-[11px] text-stone-500 flex items-center justify-between">
+                <span>📍 Taylor's Lakeside / Syopz</span>
+                <span id="pd-age">Used 6 months</span>
+              </div>
+            </div>
+
+            <!-- AI Condition & Fair-Price Check -->
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 text-xs space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-[#15803D]">✦ AI Condition & Fair-Price Check</span>
+                <span id="pd-ai-range" class="font-extrabold text-emerald-950 bg-white px-2 py-0.5 rounded-lg border border-emerald-200">RM 40–50</span>
+              </div>
+              <p id="pd-ai-notes" class="text-[11px] text-emerald-950/85 leading-relaxed">AI inspection notes...</p>
+            </div>
+
+            <!-- Seller Card -->
+            <div class="bg-white border border-[#E5E0D8] rounded-2xl p-3 flex items-center justify-between">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div id="pd-seller-init" class="w-9 h-9 rounded-full bg-[#1C1B19] text-white font-bold text-xs flex items-center justify-center shrink-0">FT</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span id="pd-seller-name" class="text-xs font-bold text-[#1C1B19] truncate">Felix Tan</span>
+                    <span class="text-[10px] font-semibold text-[#15803D]">✓ Verified</span>
+                  </div>
+                  <div id="pd-seller-meta" class="text-[10px] text-stone-500 truncate">@felix_taylors • ★ 4.9</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Action Buttons -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="openCheckoutModal()"
+              class="col-span-2 py-3 min-h-[44px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white text-xs font-bold shadow transition cursor-pointer">
+              Buy Now — Secure Campus Checkout
+            </button>
+            <button onclick="openChatOfferModal()"
+              class="py-2.5 min-h-[44px] rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold transition cursor-pointer">
+              💬 Chat & Offer
+            </button>
+            <button id="pd-save-btn" onclick="toggleSaveActiveProduct()"
+              class="py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-[#1C1B19] text-xs font-bold transition cursor-pointer">
+              ♡ Save Item
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: IN-APP CHAT & AI FAIR-PRICE OFFER NEGOTIATION                -->
+  <!-- ===================================================================== -->
+  <div id="chat-modal" class="hidden fixed inset-0 z-[55] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-white border-b border-[#E5E0D8] flex items-center justify-between">
+        <div class="min-w-0">
+          <h3 id="chat-header-title" class="font-bold text-sm text-[#1C1B19] truncate">Chat with @seller</h3>
+          <p id="chat-header-sub" class="text-[11px] text-stone-500 truncate">Item Title • RM 0</p>
+        </div>
+        <button onclick="closeChatModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold text-stone-700 cursor-pointer">✕</button>
+      </div>
+
+      <div id="chat-messages-box" class="p-4 h-64 overflow-y-auto custom-scroll space-y-2.5 bg-white text-xs"></div>
+
+      <!-- AI Fair-Price Offer Advisor Bar -->
+      <div class="p-3.5 bg-amber-50 border-t border-amber-200 space-y-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-bold text-amber-950">✦ AI Fair-Offer Advisor</span>
+          <span id="chat-ai-range" class="font-semibold text-amber-900">Fair Range: RM 40–50</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="offer-amount-input" type="number" min="1" placeholder="Offer RM..."
+            class="flex-1 px-3 py-2 min-h-[40px] rounded-xl border border-amber-300 bg-white text-xs font-bold focus:outline-none focus:border-[#1C1B19]" />
+          <button onclick="submitPriceOffer()"
+            class="px-4 py-2 min-h-[40px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white text-xs font-bold cursor-pointer">
+            Send Offer
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 bg-[#FAF8F5] border-t border-[#E5E0D8] flex items-center gap-2">
+        <input id="chat-text-input" type="text" placeholder="Message seller about meetup or condition..."
+          onkeydown="if(event.key==='Enter') sendChatMessage()"
+          class="flex-1 px-3.5 py-2.5 min-h-[42px] rounded-xl border border-[#E5E0D8] bg-white text-xs focus:outline-none focus:border-[#1C1B19]" />
+        <button onclick="sendChatMessage()"
+          class="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#1C1B19] text-white text-xs font-bold cursor-pointer">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: SECURE CAMPUS CHECKOUT                                       -->
+  <!-- ===================================================================== -->
+  <div id="checkout-modal" class="hidden fixed inset-0 z-[55] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">Escrow Protected Prototype</span>
+          <h3 class="font-bold text-base text-[#1C1B19]">Secure Campus Checkout</h3>
+        </div>
+        <button onclick="closeCheckoutModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5 text-xs">
+        <div class="p-3.5 bg-white rounded-2xl border border-[#E5E0D8] flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="co-item-title" class="font-bold text-[#1C1B19] truncate">Item Name</div>
+            <div id="co-seller-name" class="text-[11px] text-stone-500">Sold by @seller</div>
+          </div>
+          <div id="co-price" class="text-lg font-extrabold text-[#1C1B19] shrink-0">RM 45</div>
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-700 mb-1">Payment Method</label>
+          <select id="co-payment" class="w-full px-3 py-2.5 min-h-[42px] rounded-xl border border-[#E5E0D8] bg-white text-xs">
+            <option>Touch 'n Go eWallet (Escrow)</option>
+            <option>FPX Online Banking</option>
+            <option>Credit / Debit Card</option>
+            <option>Cash on Campus Meetup</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-stone-700 mb-1">Campus Handover Location</label>
+          <select id="co-handover" class="w-full px-3 py-2.5 min-h-[42px] rounded-xl border border-[#E5E0D8] bg-white text-xs">
+            <option>Taylor's Syopz Mall — Main Atrium</option>
+            <option>Taylor's Library Lobby (Block B)</option>
+            <option>DK Senza / Waterfront Lobby</option>
+            <option>Local Subang Jaya Delivery</option>
+          </select>
+        </div>
+        <button onclick="confirmCheckout()"
+          class="w-full py-3 min-h-[44px] rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow transition cursor-pointer">
+          Confirm & Complete Order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: STRONG AI — MULTIMODAL CONDITION INSPECTOR & LISTING (+SELL) -->
+  <!-- ===================================================================== -->
+  <div id="sell-ai-modal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-0 md:p-5 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between shrink-0">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">Strong AI Feature • FR5 & FR6</span>
+          <h2 class="font-extrabold text-sm sm:text-base text-[#1C1B19]">Multimodal AI Condition Inspector & Smart Listing Generator</h2>
+        </div>
+        <button onclick="closeSellAIModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <!-- Left: Photo Upload, Sample Presets & Optional DeepSeek API Settings -->
+        <div class="bg-white border border-[#E5E0D8] rounded-2xl p-4 space-y-3">
+          <div class="font-bold text-[#1C1B19] text-sm">1. Upload Photo or Pick Campus Sample</div>
+
+          <label class="block border-2 border-dashed border-stone-300 hover:border-[#15803D] rounded-2xl p-3 text-center cursor-pointer bg-[#FAF8F5] transition">
+            <input id="ai-photo-input" type="file" accept="image/*" onchange="handleAIImageUpload(event)" class="hidden" />
+            <div id="ai-preview-container" class="flex flex-col items-center justify-center min-h-[104px]">
+              <span class="text-2xl mb-1">📷</span>
+              <span class="font-semibold text-stone-700">Tap to upload item photo</span>
+              <span class="text-[10px] text-stone-400">Runs Canvas Vision + AI Price Synthesis</span>
+            </div>
+          </label>
+
+          <!-- 3 One-Tap Campus Samples -->
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="loadAISample('desk_lamp')" class="p-2 rounded-xl border border-[#E5E0D8] hover:bg-stone-100 text-center cursor-pointer">
+              <div class="text-base">💡</div><div class="text-[10px] font-semibold">Desk Lamp</div>
+            </button>
+            <button onclick="loadAISample('monitor')" class="p-2 rounded-xl border border-[#E5E0D8] hover:bg-stone-100 text-center cursor-pointer">
+              <div class="text-base">🖥️</div><div class="text-[10px] font-semibold">24" Monitor</div>
+            </button>
+            <button onclick="loadAISample('acoustic_guitar')" class="p-2 rounded-xl border border-[#E5E0D8] hover:bg-stone-100 text-center cursor-pointer">
+              <div class="text-base">🎸</div><div class="text-[10px] font-semibold">Guitar</div>
+            </button>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-stone-700 mb-1">Seller Notes (Age, Flaws, Accessories)</label>
+            <input id="ai-seller-notes" type="text" placeholder="e.g. Used 8 months, minor scratch on base, box included"
+              class="w-full px-3 py-2 min-h-[38px] rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs" />
+          </div>
+
+          <!-- Optional Collapsible DeepSeek / FastAPI Live Endpoint -->
+          <details class="rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] p-2.5 text-[11px]">
+            <summary class="font-semibold text-stone-700 cursor-pointer">⚙ Optional: Connect DeepSeek / FastAPI Endpoint</summary>
+            <div class="mt-2 space-y-2">
+              <input id="ai-api-url" type="text" placeholder="http://localhost:8000/api/inspect (optional)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-[11px]" />
+              <input id="ai-api-key" type="password" placeholder="Optional API Key (kept in memory only)"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-[11px]" />
+            </div>
+          </details>
+
+          <button id="btn-run-ai" onclick="runMultimodalAIAnalysis()"
+            class="w-full py-2.5 min-h-[42px] rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow transition cursor-pointer">
+            ✦ Analyze Photo & Generate Listing
+          </button>
+
+          <!-- Live Step-by-Step Progress -->
+          <div id="ai-progress-log" class="hidden p-2.5 rounded-xl bg-stone-900 text-emerald-300 font-mono text-[10px] space-y-0.5"></div>
+        </div>
+
+        <!-- Right: Editable AI Draft & Publish to 3D Street -->
+        <div class="bg-white border border-[#E5E0D8] rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[#1C1B19] text-sm">2. Verify & Edit AI Draft</span>
+              <span id="ai-status-pill" class="text-[10px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold">Waiting</span>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-stone-700 mb-0.5">Listing Title</label>
+              <input id="ai-out-title" type="text" placeholder="AI suggested title..."
+                class="w-full px-3 py-1.5 rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs font-semibold" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block font-semibold text-stone-700 mb-0.5">Category & 3D Model</label>
+                <select id="ai-out-model" class="w-full px-2.5 py-1.5 rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs">
+                  <option value="desk_lamp">Lighting (3D Desk Lamp)</option>
+                  <option value="monitor">Electronics (3D Monitor)</option>
+                  <option value="acoustic_guitar">Music (3D Acoustic Guitar)</option>
+                  <option value="mech_keyboard">Peripherals (3D Keyboard)</option>
+                  <option value="study_chair">Furniture (3D Study Chair)</option>
+                  <option value="coffee_maker">Appliances (3D Coffee Maker)</option>
+                  <option value="backpack">Study Gear (3D Backpack)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-stone-700 mb-0.5">AI Condition Grade</label>
+                <select id="ai-out-condition" class="w-full px-2.5 py-1.5 rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs">
+                  <option value="Like New">Like New</option>
+                  <option value="Good">Good</option>
+                  <option value="Fair">Fair</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- AI Checklist & Explainable Pricing -->
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] space-y-1">
+              <div class="font-bold text-amber-950">AI Quality & Completeness Checklist:</div>
+              <div id="ai-out-checklist" class="text-amber-900">Run analysis to check lighting, wear indicators, and missing buyer details.</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 items-end">
+              <div>
+                <label class="block font-semibold text-stone-700 mb-0.5">Your Price (RM)</label>
+                <input id="ai-out-price" type="number" placeholder="45"
+                  class="w-full px-3 py-1.5 rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs font-bold" />
+              </div>
+              <div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="text-[10px] font-semibold text-[#15803D]">Explainable Fair Range</div>
+                <div id="ai-out-range" class="text-xs font-extrabold text-emerald-950">RM -- – RM --</div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-stone-700 mb-0.5">Description & Price Rationale</label>
+              <textarea id="ai-out-desc" rows="2" placeholder="Honest student description..."
+                class="w-full px-3 py-1.5 rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs"></textarea>
+            </div>
+          </div>
+
+          <button onclick="publishNewBoothToStreet()"
+            class="w-full py-2.5 min-h-[42px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white font-bold text-xs shadow transition cursor-pointer">
+            Publish to 3D Market Street (New Live Booth)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 6: SEARCH & BOOTH DIRECTORY (QUICK JUMP FOR PHONE & DESKTOP)    -->
+  <!-- ===================================================================== -->
+  <div id="directory-modal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-0 md:p-5 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between gap-2">
+        <input id="dir-search-input" type="text" oninput="renderDirectoryResults()" placeholder="Search 40+ campus items (e.g., monitor, guitar, chair, lamp)..."
+          class="flex-1 px-3.5 py-2 min-h-[40px] rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs focus:outline-none focus:border-[#1C1B19]" />
+        <button onclick="closeDirectoryModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold shrink-0 cursor-pointer">✕</button>
+      </div>
+      <div id="dir-results-list" class="p-4 overflow-y-auto custom-scroll flex-1 space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 7: SAVED LISTINGS DRAWER                                        -->
+  <!-- ===================================================================== -->
+  <div id="saved-modal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-end p-0 md:p-5 adaptive-sheet-wrap">
+    <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-md h-full md:max-h-[86vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-base text-[#1C1B19]">♥ Saved Listings</h2>
+          <p class="text-[11px] text-stone-500">Tap any item to inspect or teleport to its booth</p>
+        </div>
+        <button onclick="closeSavedDrawer()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="saved-list-container" class="p-4 overflow-y-auto custom-scroll flex-1 space-y-2.5 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 8: SHARE & REPORT LIGHTWEIGHT MODALS                            -->
+  <!-- ===================================================================== -->
+  <div id="share-modal" class="hidden fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-sm p-5 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm text-[#1C1B19]">Share Listing</h3>
+        <button onclick="document.getElementById('share-modal').classList.add('hidden')" class="w-8 h-8 rounded-full border border-[#E5E0D8] font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="share-link-input" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-[11px]" />
+        <button onclick="copyShareLink()" class="px-3.5 py-2 rounded-xl bg-[#1C1B19] text-white font-semibold cursor-pointer">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="report-modal" class="hidden fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-sm p-5 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm text-rose-700">⚑ Report Suspicious Listing</h3>
+        <button onclick="document.getElementById('report-modal').classList.add('hidden')" class="w-8 h-8 rounded-full border border-[#E5E0D8] font-bold cursor-pointer">✕</button>
+      </div>
+      <select class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs">
+        <option>Misleading product condition</option>
+        <option>Suspected scam / off-platform phishing</option>
+        <option>Prohibited campus item</option>
+      </select>
+      <textarea rows="2" placeholder="Optional details for Taylor's campus moderators..." class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs"></textarea>
+      <button onclick="submitReportListing()" class="w-full py-2.5 rounded-xl bg-rose-700 text-white font-bold cursor-pointer">Submit Safety Report</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 9: CONTROLS & PROTOTYPE GUIDE (?)                               -->
+  <!-- ===================================================================== -->
+  <div id="help-modal" class="hidden fixed inset-0 z-[60] bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-md p-5 space-y-3 text-xs">
+      <div class="flex items-center justify-between border-b border-[#E5E0D8] pb-2.5">
+        <h2 class="font-extrabold text-sm text-[#1C1B19]">NextHand 3D Controls & Features</h2>
+        <button onclick="toggleHelpModal()" class="w-8 h-8 rounded-full border border-[#E5E0D8] font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2 text-stone-700 leading-relaxed">
+        <p><strong>Desktop:</strong> <kbd class="px-1.5 py-0.5 bg-stone-200 rounded">WASD</kbd> / Arrows to walk, drag canvas to look, <kbd class="px-1.5 py-0.5 bg-stone-200 rounded">V</kbd> for 3rd/1st Person, <kbd class="px-1.5 py-0.5 bg-stone-200 rounded">E</kbd> or click any booth, NPC, or 3D product on the shelf.</p>
+        <p><strong>Phone / Touch:</strong> Use the bottom-left <strong>WALK</strong> joystick, drag on the right side of the screen to look around, and tap any booth or 3D product directly.</p>
+        <p><strong>3D Product Studio:</strong> Clicking any product opens a dedicated 3D rotating studio viewer with matched multi-part 3D models and real product photos.</p>
+        <p><strong>Real-Time Weather & Audio:</strong> Top bar tracks your local clock for Sun/Moon & streetlamps, plus Web Audio API spatial sound & live visualizer.</p>
+      </div>
+      <button onclick="toggleHelpModal()" class="w-full py-2.5 rounded-xl bg-[#1C1B19] text-white font-bold cursor-pointer">Got It — Explore Street</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT ENGINE: THREE.JS STREET + 3D STUDIO + WEATHER + AUDIO + AI -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. VERIFIED PRODUCT-ALIGNED PHOTOS & 8 BOOTHS x 5 PRODUCTS (40 ITEMS)
+    // =========================================================================
+    const WIKI = (file) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=640`;
+
+    const PHOTO_BY_MODEL = {
+      desk_lamp: WIKI('Concise_bamboo_eye_protection_LED_desk_lamp.jpg'),
+      monitor: WIKI('VH242H_2.jpg'),
+      laptop_stand: WIKI('Laptop_stand.jpg'),
+      textbook_stack: WIKI('College_Textbooks.jpg'),
+      study_chair: WIKI('Steelcase_Think_office_chair.jpg'),
+      acoustic_guitar: WIKI('Yamaha_F310.jpg'),
+      mini_fridge: WIKI('Fujidenzo_mini_fridge.jpg'),
+      mech_keyboard: WIKI('Keychron_K4_mechanical_keyboard.jpg'),
+      coffee_maker: WIKI('Krups_Vivo_F880_home_espresso_maker.jpg'),
+      headphones: WIKI('Sony_WH-CH510_Bluetooth_Over-Ear_Headphone.jpg'),
+      tablet_stylus: WIKI('M2_iPad_Air_front_Camera_and_Apple_Pencil.jpg'),
+      gaming_mouse: WIKI('G502_Hero.jpg'),
+      electric_kettle: WIKI('Electric-kettle.jpg'),
+      desk_fan: WIKI('Desk_fan_by_Muji.jpg'),
+      backpack: WIKI('Eastpak_Sugarbush_backpack_black.jpg'),
+      camera: WIKI('Sony_A_7_iii_full_frame_mirrorless_camera.jpg'),
+      speaker: WIKI('Marshall,_IFA_2018,_Berlin_(P1070102).jpg'),
+      rice_cooker: WIKI('Rice-cooker.jpg'),
+      table_organizer: WIKI('Pen_Holder.jpg'),
+      storage_box: WIKI('Clear_plastic_bin.jpg')
+    };
+
+    const boothsData = [
+      {
+        id: 'booth_01', number: 1, name: 'Desk & Study Hub', side: 'left', z: -10,
+        awningColor: '#B45309', stripeColor: '#FEF3C7',
+        seller: { name: 'Felix Tan', handle: '@felix_taylors', initials: 'FT', rating: '4.9', deals: 14, shirt: '#1E3A8A' },
+        products: [
+          { id: 'p1_1', title: 'Xiaomi LED Desk Lamp 1S', modelType: 'desk_lamp', photoUrl: WIKI('Concise_bamboo_eye_protection_LED_desk_lamp.jpg'), category: 'Lighting', condition: 'Like New', price: 45, range: 'RM 40–50', age: '6 mos', desc: 'Flicker-free adjustable warm/cool LED study lamp with weighted base.', aiNotes: 'Hinge tension solid, LED diffuser clean, zero cable fraying.' },
+          { id: 'p1_2', title: 'Aluminum Ergonomic Laptop Stand', modelType: 'laptop_stand', photoUrl: WIKI('Laptop_stand.jpg'), category: 'Accessories', condition: 'Like New', price: 32, range: 'RM 28–38', age: '5 mos', desc: 'Foldable brushed aluminum riser with anti-slip silicone pads.', aiNotes: 'Anodized finish intact; silicone grips clean.' },
+          { id: 'p1_3', title: 'Wooden Desk Caddy Organizer', modelType: 'table_organizer', photoUrl: WIKI('Pen_Holder.jpg'), category: 'Study Gear', condition: 'Good', price: 18, range: 'RM 15–22', age: '10 mos', desc: 'Multi-slot stationery & pen caddy organizer for dorm study tables.', aiNotes: 'Minor ink mark inside pen slot; structurally solid.' },
+          { id: 'p1_4', title: 'Minimalist USB Desk Fan', modelType: 'desk_fan', photoUrl: WIKI('Desk_fan_by_Muji.jpg'), category: 'Appliances', condition: 'Good', price: 28, range: 'RM 24–34', age: '8 mos', desc: 'Quiet 3-speed minimalist desk fan for hostel study sessions.', aiNotes: 'Motor quiet at all 3 speeds; grille dust-free.' },
+          { id: 'p1_5', title: 'Taylor’s Laptop Backpack 15.6"', modelType: 'backpack', photoUrl: WIKI('Eastpak_Sugarbush_backpack_black.jpg'), category: 'Bags', condition: 'Good', price: 55, range: 'RM 48–65', age: '1 yr', desc: 'Water-resistant padded laptop backpack with spacious front pocket.', aiNotes: 'All zippers smooth; shoulder padding firm.' }
+        ]
+      },
+      {
+        id: 'booth_02', number: 2, name: 'Tech & Monitors', side: 'right', z: -10,
+        awningColor: '#0F766E', stripeColor: '#CCFBF1',
+        seller: { name: 'Aina Sofea', handle: '@aina_cs', initials: 'AS', rating: '5.0', deals: 9, shirt: '#0F766E' },
+        products: [
+          { id: 'p2_1', title: 'ASUS 24" IPS 100Hz Monitor', modelType: 'monitor', photoUrl: WIKI('VH242H_2.jpg'), category: 'Electronics', condition: 'Like New', price: 260, range: 'RM 240–285', age: '11 mos', desc: 'Crisp Full HD IPS panel with HDMI cable included. Great for coding & Figma.', aiNotes: 'Zero dead pixels; uniform backlight; stand scratch-free.' },
+          { id: 'p2_2', title: 'iPad Air + Magnetic Stylus', modelType: 'tablet_stylus', photoUrl: WIKI('M2_iPad_Air_front_Camera_and_Apple_Pencil.jpg'), category: 'Electronics', condition: 'Like New', price: 1250, range: 'RM 1180–1320', age: '1 yr', desc: '64GB Wi-Fi model with matte paper-feel screen protector & stylus.', aiNotes: 'Battery health 94%; screen flawless under matte film.' },
+          { id: 'p2_3', title: 'Sony Mirrorless Camera + 16-50mm', modelType: 'camera', photoUrl: WIKI('Sony_A_7_iii_full_frame_mirrorless_camera.jpg'), category: 'Photography', condition: 'Good', price: 1450, range: 'RM 1380–1550', age: '2 yrs', desc: 'Compact mirrorless camera ideal for student media & design projects.', aiNotes: 'Lens glass clear; shutter count low; includes strap.' },
+          { id: 'p2_4', title: 'Keychron K4 Wireless Keyboard', modelType: 'mech_keyboard', photoUrl: WIKI('Keychron_K4_mechanical_keyboard.jpg'), category: 'Peripherals', condition: 'Like New', price: 165, range: 'RM 150–180', age: '7 mos', desc: 'Tactile brown-switch wireless mechanical keyboard for Mac/Windows.', aiNotes: 'All keys responsive; zero keycap shine.' },
+          { id: 'p2_5', title: 'Logitech Ergo Wireless Mouse', modelType: 'gaming_mouse', photoUrl: WIKI('Logitech-mouse.JPG'), category: 'Peripherals', condition: 'Good', price: 68, range: 'RM 60–78', age: '1 yr', desc: 'Silent-click wireless mouse with side thumb buttons and USB receiver.', aiNotes: 'Scroll wheel crisp; PTFE feet in good shape.' }
+        ]
+      },
+      {
+        id: 'booth_03', number: 3, name: 'CS & Eng Books', side: 'left', z: -24,
+        awningColor: '#1D4ED8', stripeColor: '#DBEAFE',
+        seller: { name: 'Kevin Wong', handle: '@kevin_wong', initials: 'KW', rating: '4.8', deals: 21, shirt: '#374151' },
+        products: [
+          { id: 'p3_1', title: 'HCI & Interaction Design Bundle', modelType: 'textbook_stack', photoUrl: WIKI('College_Textbooks.jpg'), category: 'Books', condition: 'Good', price: 38, range: 'RM 32–45', age: '1 sem', desc: 'Core HCI + Clean Code reference stack for Year 2/3 CS students.', aiNotes: 'Intact binding; neat pencil notes in Ch. 2–3.' },
+          { id: 'p3_2', title: 'Algorithms & Data Structures Set', modelType: 'textbook_stack', photoUrl: WIKI('Stack_of_books_on_table.jpg'), category: 'Books', condition: 'Like New', price: 45, range: 'RM 40–52', age: '1 sem', desc: 'Hardcover algorithms textbook + exam revision workbook.', aiNotes: 'Unmarked pages; crisp cover corners.' },
+          { id: 'p3_3', title: '3M Polarized Reading Desk Lamp', modelType: 'desk_lamp', photoUrl: WIKI('A_3M_Desk_Lamp.jpg'), category: 'Lighting', condition: 'Good', price: 24, range: 'RM 20–30', age: '9 mos', desc: 'Anti-glare eye-care reading lamp for late-night textbook study.', aiNotes: 'Stand balanced; LED brightness steady.' },
+          { id: 'p3_4', title: 'JanSport Uni Book Backpack', modelType: 'backpack', photoUrl: WIKI('Jansport_Backpack_1_2019-03-07.jpg'), category: 'Bags', condition: 'Good', price: 42, range: 'RM 36–50', age: '1 yr', desc: 'Heavy-duty campus backpack that fits 4 thick textbooks + laptop.', aiNotes: 'Clean interior; reinforced bottom intact.' },
+          { id: 'p3_5', title: 'Desktop Pen & Study Organizer', modelType: 'table_organizer', photoUrl: WIKI('Pen_holder_001.jpg'), category: 'Study Gear', condition: 'Like New', price: 22, range: 'RM 18–26', age: '4 mos', desc: 'Keeps highlighters, rulers, calculators, and pens neatly sorted.', aiNotes: 'Like-new finish; zero cracks.' }
+        ]
+      },
+      {
+        id: 'booth_04', number: 4, name: 'Dorm Comforts', side: 'right', z: -24,
+        awningColor: '#BE123C', stripeColor: '#FFE4E6',
+        seller: { name: 'Priya Nair', handle: '@priya_arch', initials: 'PN', rating: '4.9', deals: 7, shirt: '#9F1239' },
+        products: [
+          { id: 'p4_1', title: 'Ergonomic Mesh Study Chair', modelType: 'study_chair', photoUrl: WIKI('Steelcase_Think_office_chair.jpg'), category: 'Furniture', condition: 'Good', price: 115, range: 'RM 100–130', age: '1 yr', desc: 'Breathable lumbar-support swivel chair with smooth 5-star casters.', aiNotes: 'Gas lift holds firm; mesh backrest tear-free.' },
+          { id: 'p4_2', title: 'Stackable Clear Storage Bin', modelType: 'storage_box', photoUrl: WIKI('Clear_plastic_bin.jpg'), category: 'Storage', condition: 'Like New', price: 30, range: 'RM 25–36', age: '6 mos', desc: 'Clear lidded under-bed plastic storage box for clothes and dorm gear.', aiNotes: 'Latches snap tightly; clean interior.' },
+          { id: 'p4_3', title: 'Quiet Oscillation Table Fan', modelType: 'desk_fan', photoUrl: WIKI('Desk_Fan_on_Box.jpg'), category: 'Appliances', condition: 'Good', price: 38, range: 'RM 32–45', age: '10 mos', desc: 'Compact high-airflow tabletop fan ideal for Subang Jaya afternoons.', aiNotes: 'Smooth oscillation; blades clean.' },
+          { id: 'p4_4', title: 'Warm Ambient Bedside Lamp', modelType: 'desk_lamp', photoUrl: WIKI('A_desk_lamp.jpg'), category: 'Lighting', condition: 'Like New', price: 34, range: 'RM 30–40', age: '5 mos', desc: 'Soft 2700K desk & bedside lamp for cozy hostel room lighting.', aiNotes: 'Switch responsive; zero scratches.' },
+          { id: 'p4_5', title: 'Hostel Mini Bar Fridge 46L', modelType: 'mini_fridge', photoUrl: WIKI('Fujidenzo_mini_fridge.jpg'), category: 'Appliances', condition: 'Good', price: 185, range: 'RM 170–205', age: '1.5 yrs', desc: 'Energy-efficient personal mini fridge for drinks and meal prep.', aiNotes: 'Cools to 4°C cleanly; door gasket seals well.' }
+        ]
+      },
+      {
+        id: 'booth_05', number: 5, name: 'Music & Audio', side: 'left', z: -38,
+        awningColor: '#6D28D9', stripeColor: '#EDE9FE',
+        seller: { name: 'Daniel Lim', handle: '@dan_music', initials: 'DL', rating: '5.0', deals: 11, shirt: '#5B21B6' },
+        products: [
+          { id: 'p5_1', title: 'Yamaha F310 Acoustic Guitar', modelType: 'acoustic_guitar', photoUrl: WIKI('Yamaha_F310.jpg'), category: 'Music', condition: 'Like New', price: 290, range: 'RM 270–315', age: '1 yr', desc: 'Spruce-top Yamaha F310 acoustic guitar with fresh strings & gig bag.', aiNotes: 'Straight neck; low string action; zero body dings.' },
+          { id: 'p5_2', title: 'Sony Wireless Over-Ear Headphones', modelType: 'headphones', photoUrl: WIKI('Sony_WH-CH510_Bluetooth_Over-Ear_Headphone.jpg'), category: 'Audio', condition: 'Like New', price: 190, range: 'RM 170–215', age: '1 yr', desc: 'Lightweight Bluetooth headphones with 35h battery for quiet library focus.', aiNotes: 'Earpads plush; Bluetooth multipoint verified.' },
+          { id: 'p5_3', title: 'Marshall Portable BT Speaker', modelType: 'speaker', photoUrl: WIKI('Marshall,_IFA_2018,_Berlin_(P1070102).jpg'), category: 'Audio', condition: 'Good', price: 220, range: 'RM 200–245', age: '1.5 yrs', desc: 'Warm retro Marshall portable Bluetooth speaker with 18-hour battery life.', aiNotes: 'Grille clean; bass response tight without rattle.' },
+          { id: 'p5_4', title: 'Sony MDR-7506 Studio Headphones', modelType: 'headphones', photoUrl: WIKI('Sony_MDR-7506_(5996704799).jpg'), category: 'Audio', condition: 'Good', price: 145, range: 'RM 130–165', age: '1 yr', desc: 'Flat-response wired studio monitor headphones for video & podcast editing.', aiNotes: 'Coiled cable intact; headband clean.' },
+          { id: 'p5_5', title: 'JBL GO2 Compact BT Speaker', modelType: 'speaker', photoUrl: WIKI('JBL_GO2_Bluetooth_speaker_with_ports_covered_under_hatch.jpg'), category: 'Audio', condition: 'Like New', price: 65, range: 'RM 55–75', age: '6 mos', desc: 'Pocket-sized waterproof JBL Bluetooth speaker for dorm hangouts.', aiNotes: 'Charging port seal intact; body spotless.' }
+        ]
+      },
+      {
+        id: 'booth_06', number: 6, name: 'Kitchen & Appliances', side: 'right', z: -38,
+        awningColor: '#15803D', stripeColor: '#DCFCE7',
+        seller: { name: 'Nurul Izzah', handle: '@nurul_biz', initials: 'NI', rating: '4.8', deals: 6, shirt: '#166534' },
+        products: [
+          { id: 'p6_1', title: 'Mini Dorm Rice Cooker 1.0L', modelType: 'rice_cooker', photoUrl: WIKI('Rice-cooker.jpg'), category: 'Appliances', condition: 'Like New', price: 52, range: 'RM 45–60', age: '7 mos', desc: 'Non-stick 1-liter electric rice & soup cooker with steaming lid.', aiNotes: 'Inner pot scratch-free; keep-warm sensor tested.' },
+          { id: 'p6_2', title: 'Fast-Boil Electric Kettle 1.5L', modelType: 'electric_kettle', photoUrl: WIKI('Electric-kettle.jpg'), category: 'Appliances', condition: 'Good', price: 36, range: 'RM 30–42', age: '10 mos', desc: '1.5L fast-boil electric kettle with auto shut-off for coffee & noodles.', aiNotes: 'Descaled interior; 360° swivel base clean.' },
+          { id: 'p6_3', title: 'Compact 46L Dorm Mini Fridge', modelType: 'mini_fridge', photoUrl: WIKI('Fujidenzo_mini_fridge.jpg'), category: 'Appliances', condition: 'Good', price: 190, range: 'RM 175–210', age: '1 yr', desc: 'Clean defrosted mini fridge ready for immediate campus pickup.', aiNotes: 'Quiet compressor; shelves intact.' },
+          { id: 'p6_4', title: 'Nespresso Vertuo Pop Machine', modelType: 'coffee_maker', photoUrl: WIKI('Nespresso_Vertuo_Pop.jpg'), category: 'Appliances', condition: 'Like New', price: 195, range: 'RM 180–220', age: '9 mos', desc: 'Compact Nespresso capsule coffee machine for quick pre-lecture lattes.', aiNotes: 'Pump pressure strong; water tank crystal clear.' },
+          { id: 'p6_5', title: 'Stackable Pantry Storage Bin', modelType: 'storage_box', photoUrl: WIKI('1990s_Dynoplast_Norway_stackable_plastic_storage_bin_model_6734.jpg'), category: 'Storage', condition: 'Like New', price: 24, range: 'RM 20–28', age: '4 mos', desc: 'Durable stackable snack & dry-goods organizer bin for hostel shelves.', aiNotes: 'Clean interior; sturdy stackable rim.' }
+        ]
+      },
+      {
+        id: 'booth_07', number: 7, name: 'Gaming & Peripherals', side: 'left', z: -52,
+        awningColor: '#C2410C', stripeColor: '#FFEDD5',
+        seller: { name: 'Marcus Chua', handle: '@marcus_dev', initials: 'MC', rating: '4.9', deals: 19, shirt: '#9A3412' },
+        products: [
+          { id: 'p7_1', title: 'Custom 75% Mechanical Keyboard', modelType: 'mech_keyboard', photoUrl: WIKI('Beautiful_Mechanical_Keyboard.jpg'), category: 'Peripherals', condition: 'Like New', price: 180, range: 'RM 165–200', age: '6 mos', desc: 'Hot-swappable mechanical keyboard with dual-tone black & white PBT keycaps.', aiNotes: 'Lubed stabilizers; zero chatter; USB-C included.' },
+          { id: 'p7_2', title: 'Logitech G502 Hero Gaming Mouse', modelType: 'gaming_mouse', photoUrl: WIKI('G502_Hero.jpg'), category: 'Peripherals', condition: 'Like New', price: 110, range: 'RM 95–125', age: '8 mos', desc: 'High-precision HERO optical sensor gaming mouse with programmable buttons.', aiNotes: 'Zero double-click; clean matte coating.' },
+          { id: 'p7_3', title: 'ASUS 24" Widescreen Gaming Display', modelType: 'monitor', photoUrl: WIKI('2008Computex_ASUS_MK241H.jpg'), category: 'Electronics', condition: 'Good', price: 320, range: 'RM 290–350', age: '1.5 yrs', desc: 'Low-latency ASUS widescreen display with HDMI & crisp color contrast.', aiNotes: 'Panel verified; zero backlight bleed.' },
+          { id: 'p7_4', title: 'Over-Ear Gaming & Music Headset', modelType: 'headphones', photoUrl: WIKI('Sony_Headphones_(40476165073).jpg'), category: 'Audio', condition: 'Good', price: 120, range: 'RM 105–135', age: '1 yr', desc: 'Cushioned over-ear headset with clear stereo imaging for gaming & Discord.', aiNotes: 'Cushions clean; headband frame straight.' },
+          { id: 'p7_5', title: 'Aluminum Gaming Laptop Riser', modelType: 'laptop_stand', photoUrl: WIKI('Laptop_stand.jpg'), category: 'Accessories', condition: 'Like New', price: 38, range: 'RM 32–45', age: '5 mos', desc: 'Open-vent cooling stand that elevates laptops for better airflow.', aiNotes: 'Hinges tight; zero wobble.' }
+        ]
+      },
+      {
+        id: 'booth_08', number: 8, name: 'Coffee & Lifestyle', side: 'right', z: -52,
+        awningColor: '#0369A1', stripeColor: '#E0F2FE',
+        seller: { name: 'Chloe Yap', handle: '@chloe_design', initials: 'CY', rating: '5.0', deals: 12, shirt: '#075985' },
+        products: [
+          { id: 'p8_1', title: 'Krups Home Espresso Coffee Maker', modelType: 'coffee_maker', photoUrl: WIKI('Krups_Vivo_F880_home_espresso_maker.jpg'), category: 'Appliances', condition: 'Like New', price: 185, range: 'RM 170–205', age: '8 mos', desc: 'Compact Krups espresso maker with steam wand & glass carafe.', aiNotes: 'Descaled recently; steam wand clean.' },
+          { id: 'p8_2', title: 'Gooseneck Pour-Over Coffee Kettle', modelType: 'electric_kettle', photoUrl: WIKI('Brewing_pour_over_coffee_with_kettle_and_scale.jpg'), category: 'Appliances', condition: 'Like New', price: 62, range: 'RM 55–72', age: '6 mos', desc: 'Precision gooseneck pour-over kettle for V60 drip coffee & matcha.', aiNotes: 'Spout spotless; balanced handle grip.' },
+          { id: 'p8_3', title: 'Fujifilm X-T20 Mirrorless Camera', modelType: 'camera', photoUrl: WIKI('Fujifilm_X-T20.jpg'), category: 'Photography', condition: 'Good', price: 1650, range: 'RM 1550–1750', age: '2 yrs', desc: 'Retro-dial Fujifilm X-T20 mirrorless camera with 18-55mm kit lens.', aiNotes: 'Sensor clean; dials tactile and crisp.' },
+          { id: 'p8_4', title: 'Wacom One Drawing Tablet + Stylus', modelType: 'tablet_stylus', photoUrl: WIKI('Wacom_One_graphics_tablet_with_pen_and_disc,_front.jpg'), category: 'Design', condition: 'Like New', price: 195, range: 'RM 175–220', age: '9 mos', desc: 'Pressure-sensitive Wacom One graphics tablet with battery-free pen.', aiNotes: 'Extra nibs included; drawing surface scratch-free.' },
+          { id: 'p8_5', title: 'Minimalist Commuter Backpack', modelType: 'backpack', photoUrl: WIKI('Arcteryx_Alpha_Fast_light_40_black_backpack.jpg'), category: 'Bags', condition: 'Like New', price: 68, range: 'RM 60–78', age: '5 mos', desc: 'Sleek lightweight black commuter backpack for campus & studio gear.', aiNotes: 'Spotless fabric; straps & buckles intact.' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. GLOBAL SCENE, STUDIO, WEATHER, AUDIO & UI STATE
+    // =========================================================================
+    let scene, camera, renderer, clock;
+    let sunLight, hemiLight, sunMesh, moonMesh, starField, rainSystem;
+    let streetLampBulbs = [], streetLampLights = [], stringLightBulbs = [], boothUnderLights = [];
+    let roadMaterial;
+
+    let avatarGroup, avatarParts = {};
+    const boothEntries = []; // { data, group, ringMesh, npcHead, npcChest, padIndex }
+    const reservedPads = [
+      { side: 'left', z: -66, occupied: false, padMesh: null },
+      { side: 'right', z: -66, occupied: false, padMesh: null }
+    ];
+
+    // Weather & Time State
+    let weatherMode = 'live'; // 'live' | 'sunny' | 'sunset' | 'night' | 'rain'
+
+    // Camera & Player State
+    let cameraMode = 'third';
+    const player = { x: 0, z: 3, yaw: 0, speed: 8.8, walkCycle: 0 };
+    let camYawOffset = 0, camPitch = 0.28;
+    const keys = { w: false, s: false, a: false, d: false };
+    const joyVec = { x: 0, y: 0, active: false };
+
+    // Active UI Selections
+    let nearestBooth = null;
+    let activeBooth = null;
+    let activeProduct = null;
+    let activeOfferPrice = 0;
+    const savedProductIds = new Set();
+    const chatLogsByProduct = {};
+
+    // Dedicated Persistent 3D Product Studio State
+    let studioRenderer = null, studioScene = null, studioCamera = null;
+    let studioModelGroup = null, studioTurntable = null;
+    let studioAutoRotate = true;
+    let studioRotY = 0.5, studioRotX = 0.22, studioCamDist = 3.1;
+    let studioDragging = false, studioLastX = 0, studioLastY = 0;
+
+    // Web Audio API State
+    let audioCtx = null, analyser = null, freqData = null, masterGain = null;
+    let ambientFilter = null, rainNoiseGain = null, audioEnabled = false, stepTimer = 0;
+    let bgmSourceMode = 'synth'; // 'synth' | 'file'
+    let bgmTimerId = null, bgmStep = 0;
+    let bgmSynthGain = null, bgmNoiseBuf = null;
+    let customAudioEl = null, customMediaSource = null;
+
+    // =========================================================================
+    // 3. CANVAS TEXTURE GENERATORS (SIGNS, SCREENS, COVERS, FALLBACK PHOTOS)
+    // =========================================================================
+    function makeSignTexture(title, subtitle, bgHex, accentHex, w = 512, h = 128) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(5, 5, w - 10, h - 10);
+
+      ctx.fillStyle = '#FAF8F5';
+      ctx.font = '800 32px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, w / 2, subtitle ? h * 0.40 : h * 0.50);
+
+      if (subtitle) {
+        ctx.fillStyle = accentHex;
+        ctx.font = '600 18px Inter, sans-serif';
+        ctx.fillText(subtitle, w / 2, h * 0.74);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeScreenTexture(label = 'NextHand OS', accent = '#38BDF8') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 160;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 256, 160);
+      grad.addColorStop(0, '#0F172A');
+      grad.addColorStop(1, '#1E293B');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 160);
+      ctx.fillStyle = accent;
+      ctx.fillRect(16, 18, 86, 54);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(114, 18, 124, 14);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(114, 40, 96, 8);
+      ctx.fillRect(114, 56, 110, 8);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(16, 84, 222, 56);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.fillText(label, 26, 116);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeBookCoverTexture(title, colorHex) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 180;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = colorHex;
+      ctx.fillRect(0, 0, 128, 180);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(10, 12, 108, 44);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.fillText(title, 14, 40);
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(14, 148, 60, 6);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeFallbackPhotoDataURL(title, category) {
+      const c = document.createElement('canvas');
+      c.width = 640; c.height = 420;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 640, 420);
+      grad.addColorStop(0, '#F5F2EC');
+      grad.addColorStop(1, '#E5E0D8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 640, 420);
+      ctx.fillStyle = '#1C1B19';
+      ctx.font = 'bold 26px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 320, 195);
+      ctx.fillStyle = '#78716C';
+      ctx.font = '600 16px Inter, sans-serif';
+      ctx.fillText(`${category} • NextHand Studio Preview`, 320, 232);
+      return c.toDataURL('image/png');
+    }
+
+    // =========================================================================
+    // 4. 20 MATCHED MULTI-PART 3D PROCEDURAL PRODUCT MODELS
+    // =========================================================================
+    function buildDetailedProductModel(type) {
+      const g = new THREE.Group();
+      const mat = (color, roughness = 0.45, metalness = 0.15, extra = {}) =>
+        new THREE.MeshStandardMaterial(Object.assign({ color, roughness, metalness }, extra));
+
+      const add = (geo, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(geo, material);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, rz);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        g.add(m);
+        return m;
+      };
+
+      switch (type) {
+        case 'desk_lamp': {
+          const white = mat('#F5F5F4', 0.35, 0.15);
+          const accent = mat('#D97706', 0.3, 0.6);
+          const glow = mat('#FEF3C7', 0.2, 0.0, { emissive: '#FDE68A', emissiveIntensity: 0.7 });
+          add(new THREE.CylinderGeometry(0.28, 0.3, 0.06, 24), white, 0, 0.03, 0);
+          add(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 16), accent, 0.12, 0.065, 0.1);
+          add(new THREE.CylinderGeometry(0.024, 0.028, 0.68, 12), white, -0.06, 0.36, -0.05, 0.12, 0, -0.18);
+          add(new THREE.SphereGeometry(0.045, 12, 12), accent, -0.12, 0.68, -0.09);
+          add(new THREE.BoxGeometry(0.05, 0.035, 0.54), white, -0.02, 0.72, 0.16, 0.18, 0.16, 0);
+          add(new THREE.BoxGeometry(0.04, 0.015, 0.44), glow, -0.01, 0.70, 0.19, 0.18, 0.16, 0);
+          break;
+        }
+        case 'monitor': {
+          const dark = mat('#1F2937', 0.4, 0.35);
+          const metal = mat('#64748B', 0.3, 0.7);
+          const screen = new THREE.MeshStandardMaterial({ map: makeScreenTexture('NextHand Studio', '#38BDF8'), roughness: 0.2, metalness: 0.1 });
+          add(new THREE.BoxGeometry(0.46, 0.03, 0.3), metal, 0, 0.015, 0);
+          add(new THREE.BoxGeometry(0.08, 0.36, 0.05), metal, 0, 0.2, -0.06, -0.1, 0, 0);
+          add(new THREE.BoxGeometry(0.96, 0.58, 0.045), dark, 0, 0.52, 0);
+          add(new THREE.PlaneGeometry(0.9, 0.51), screen, 0, 0.53, 0.025);
+          add(new THREE.BoxGeometry(0.96, 0.045, 0.05), dark, 0, 0.24, 0.005);
+          break;
+        }
+        case 'laptop_stand': {
+          const alu = mat('#CBD5E1', 0.25, 0.8);
+          const pad = mat('#334155', 0.85, 0.05);
+          add(new THREE.BoxGeometry(0.56, 0.025, 0.42), alu, 0, 0.015, 0);
+          add(new THREE.BoxGeometry(0.05, 0.32, 0.04), alu, -0.2, 0.16, -0.1, 0.42, 0, 0);
+          add(new THREE.BoxGeometry(0.05, 0.32, 0.04), alu, 0.2, 0.16, -0.1, 0.42, 0, 0);
+          add(new THREE.BoxGeometry(0.58, 0.025, 0.44), alu, 0, 0.31, 0.02, 0.34, 0, 0);
+          add(new THREE.BoxGeometry(0.54, 0.02, 0.04), pad, 0, 0.24, 0.22, 0.34, 0, 0);
+          add(new THREE.BoxGeometry(0.54, 0.015, 0.06), pad, 0, 0.34, -0.12, 0.34, 0, 0);
+          break;
+        }
+        case 'textbook_stack': {
+          const pages = mat('#F8FAFC', 0.85, 0.0);
+          const colors = ['#1D4ED8', '#047857', '#B45309'];
+          const labels = ['HCI DESIGN', 'CLEAN CODE', 'ALGORITHMS'];
+          colors.forEach((col, i) => {
+            const y = 0.06 + i * 0.12;
+            const rot = (i - 1) * 0.14;
+            const cover = new THREE.MeshStandardMaterial({ map: makeBookCoverTexture(labels[i], col), roughness: 0.6 });
+            const book = new THREE.Group();
+            const bMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.62), [pages, cover, cover, cover, pages, pages]);
+            bMesh.castShadow = true; bMesh.receiveShadow = true;
+            book.add(bMesh);
+            book.position.set(i * 0.015, y, 0);
+            book.rotation.y = rot;
+            g.add(book);
+          });
+          break;
+        }
+        case 'study_chair': {
+          const frame = mat('#1E293B', 0.45, 0.4);
+          const mesh = mat('#334155', 0.85, 0.05);
+          const wheel = mat('#0F172A', 0.6, 0.2);
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2;
+            add(new THREE.BoxGeometry(0.045, 0.035, 0.34), frame, Math.sin(a) * 0.16, 0.06, Math.cos(a) * 0.16, 0, a, 0);
+            add(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 12), wheel, Math.sin(a) * 0.32, 0.032, Math.cos(a) * 0.32, 0, 0, Math.PI / 2);
+          }
+          add(new THREE.CylinderGeometry(0.04, 0.045, 0.36, 16), frame, 0, 0.24, 0);
+          add(new THREE.BoxGeometry(0.52, 0.08, 0.5), mesh, 0, 0.44, 0.02);
+          add(new THREE.BoxGeometry(0.48, 0.56, 0.06), mesh, 0, 0.74, -0.22, -0.08, 0, 0);
+          add(new THREE.BoxGeometry(0.06, 0.05, 0.34), frame, -0.28, 0.62, 0.0);
+          add(new THREE.BoxGeometry(0.06, 0.05, 0.34), frame, 0.28, 0.62, 0.0);
+          add(new THREE.BoxGeometry(0.04, 0.18, 0.04), frame, -0.28, 0.52, -0.04);
+          add(new THREE.BoxGeometry(0.04, 0.18, 0.04), frame, 0.28, 0.52, -0.04);
+          break;
+        }
+        case 'acoustic_guitar': {
+          const spruce = mat('#D99B52', 0.42, 0.05);
+          const sideWood = mat('#78350F', 0.5, 0.05);
+          const dark = mat('#1C1917', 0.5, 0.15);
+          const neck = mat('#451A03', 0.55, 0.05);
+          add(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 24), spruce, 0, 0.25, 0, Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 24), spruce, 0, 0.52, 0, Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(0.065, 0.065, 0.126, 20), dark, 0, 0.44, 0, Math.PI / 2, 0, 0);
+          add(new THREE.BoxGeometry(0.13, 0.035, 0.02), dark, 0, 0.24, 0.065);
+          add(new THREE.BoxGeometry(0.075, 0.56, 0.04), neck, 0, 0.9, 0.015);
+          add(new THREE.BoxGeometry(0.11, 0.18, 0.045), sideWood, 0, 1.24, 0.01);
+          for (let i = -2; i <= 2; i++) {
+            add(new THREE.BoxGeometry(0.004, 0.94, 0.004), mat('#E5E7EB', 0.2, 0.9), i * 0.011, 0.72, 0.065);
+          }
+          break;
+        }
+        case 'mini_fridge': {
+          const body = mat('#E2E8F0', 0.25, 0.45);
+          const trim = mat('#475569', 0.4, 0.6);
+          add(new THREE.BoxGeometry(0.58, 0.76, 0.54), body, 0, 0.38, 0);
+          add(new THREE.BoxGeometry(0.56, 0.72, 0.04), mat('#F8FAFC', 0.2, 0.3), 0, 0.38, 0.28);
+          add(new THREE.BoxGeometry(0.58, 0.015, 0.05), trim, 0, 0.54, 0.285);
+          add(new THREE.BoxGeometry(0.03, 0.18, 0.04), trim, 0.22, 0.42, 0.31);
+          add(new THREE.BoxGeometry(0.03, 0.1, 0.04), trim, 0.22, 0.64, 0.31);
+          break;
+        }
+        case 'mech_keyboard': {
+          const base = mat('#1E293B', 0.4, 0.4);
+          const keyLight = mat('#F1F5F9', 0.6, 0.05);
+          const keyAccent = mat('#F97316', 0.5, 0.1);
+          const keyDark = mat('#475569', 0.55, 0.1);
+          add(new THREE.BoxGeometry(0.76, 0.055, 0.28), base, 0, 0.035, 0, 0.08, 0, 0);
+          for (let r = 0; r < 4; r++) {
+            for (let c = 0; c < 11; c++) {
+              const isEdge = c === 0 || c === 10;
+              const isEsc = r === 0 && c === 0;
+              const kMat = isEsc ? keyAccent : (isEdge ? keyDark : keyLight);
+              add(new THREE.BoxGeometry(0.052, 0.03, 0.048), kMat, -0.32 + c * 0.064, 0.072 - r * 0.004, -0.09 + r * 0.058, 0.08, 0, 0);
+            }
+          }
+          add(new THREE.BoxGeometry(0.32, 0.028, 0.048), keyAccent, 0, 0.052, 0.115, 0.08, 0, 0);
+          break;
+        }
+        case 'coffee_maker': {
+          const body = mat('#1C1917', 0.32, 0.45);
+          const chrome = mat('#CBD5E1', 0.2, 0.85);
+          const glass = mat('#78350F', 0.15, 0.2, { transparent: true, opacity: 0.78 });
+          add(new THREE.BoxGeometry(0.42, 0.06, 0.46), body, 0, 0.03, 0);
+          add(new THREE.BoxGeometry(0.4, 0.54, 0.24), body, 0, 0.3, -0.1);
+          add(new THREE.BoxGeometry(0.42, 0.14, 0.42), body, 0, 0.6, 0);
+          add(new THREE.BoxGeometry(0.28, 0.06, 0.04), chrome, 0, 0.6, 0.21);
+          add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 16), chrome, 0, 0.51, 0.1);
+          add(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 18), glass, 0, 0.18, 0.1);
+          add(new THREE.TorusGeometry(0.06, 0.015, 8, 16, Math.PI), body, 0.12, 0.19, 0.1, 0, 0, -Math.PI / 2);
+          break;
+        }
+        case 'headphones': {
+          const matte = mat('#1E293B', 0.45, 0.25);
+          const pad = mat('#0F172A', 0.8, 0.05);
+          const metal = mat('#94A3B8', 0.25, 0.75);
+          add(new THREE.TorusGeometry(0.25, 0.032, 12, 28, Math.PI), matte, 0, 0.34, 0);
+          add(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20), matte, -0.24, 0.24, 0, 0, 0, Math.PI / 2);
+          add(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20), matte, 0.24, 0.24, 0, 0, 0, Math.PI / 2);
+          add(new THREE.TorusGeometry(0.095, 0.035, 10, 20), pad, -0.19, 0.24, 0, 0, Math.PI / 2, 0);
+          add(new THREE.TorusGeometry(0.095, 0.035, 10, 20), pad, 0.19, 0.24, 0, 0, Math.PI / 2, 0);
+          add(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 10), metal, -0.25, 0.34, 0);
+          add(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 10), metal, 0.25, 0.34, 0);
+          break;
+        }
+        case 'tablet_stylus': {
+          const alu = mat('#94A3B8', 0.25, 0.75);
+          const screen = new THREE.MeshStandardMaterial({ map: makeScreenTexture('Notes & Sketch', '#A78BFA'), roughness: 0.15 });
+          const pen = mat('#F8FAFC', 0.3, 0.2);
+          add(new THREE.BoxGeometry(0.54, 0.68, 0.03), alu, 0, 0.36, 0, -0.22, 0, 0);
+          add(new THREE.PlaneGeometry(0.49, 0.62), screen, 0, 0.36, 0.017, -0.22, 0, 0);
+          add(new THREE.CylinderGeometry(0.016, 0.016, 0.56, 12), pen, 0.34, 0.28, 0.05, 0, 0, 0.22);
+          break;
+        }
+        case 'gaming_mouse': {
+          const body = mat('#1E293B', 0.35, 0.3);
+          const rgb = mat('#38BDF8', 0.2, 0.2, { emissive: '#38BDF8', emissiveIntensity: 0.7 });
+          const shell = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 16), body);
+          shell.scale.set(0.85, 0.52, 1.38);
+          shell.position.set(0, 0.11, 0);
+          shell.castShadow = true;
+          g.add(shell);
+          add(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 14), mat('#64748B', 0.3, 0.6), 0, 0.19, -0.14, 0, 0, Math.PI / 2);
+          add(new THREE.BoxGeometry(0.025, 0.01, 0.08), rgb, 0, 0.21, 0.06);
+          break;
+        }
+        case 'electric_kettle': {
+          const steel = mat('#E2E8F0', 0.2, 0.8);
+          const black = mat('#1C1917', 0.5, 0.2);
+          add(new THREE.CylinderGeometry(0.24, 0.26, 0.06, 22), black, 0, 0.03, 0);
+          add(new THREE.CylinderGeometry(0.18, 0.22, 0.48, 22), steel, 0, 0.3, 0);
+          add(new THREE.CylinderGeometry(0.17, 0.18, 0.05, 22), black, 0, 0.55, 0);
+          add(new THREE.ConeGeometry(0.06, 0.14, 12), steel, 0, 0.48, 0.2, Math.PI / 3, 0, 0);
+          add(new THREE.TorusGeometry(0.12, 0.024, 10, 18, Math.PI), black, 0, 0.32, -0.2, 0, Math.PI / 2, Math.PI / 2);
+          break;
+        }
+        case 'desk_fan': {
+          const white = mat('#F5F5F4', 0.35, 0.15);
+          const cage = mat('#94A3B8', 0.35, 0.65);
+          const blade = mat('#0EA5E9', 0.4, 0.2);
+          add(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 20), white, 0, 0.025, 0);
+          add(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 12), white, 0, 0.18, -0.02);
+          add(new THREE.TorusGeometry(0.24, 0.018, 10, 24), cage, 0, 0.46, 0.02);
+          add(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 16), white, 0, 0.46, -0.04, Math.PI / 2, 0, 0);
+          for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * Math.PI * 2;
+            add(new THREE.BoxGeometry(0.08, 0.19, 0.015), blade, Math.sin(a) * 0.1, 0.46 + Math.cos(a) * 0.1, 0.03, 0.15, 0, -a);
+          }
+          break;
+        }
+        case 'backpack': {
+          const fabric = mat('#1E293B', 0.85, 0.05);
+          const pocket = mat('#334155', 0.8, 0.05);
+          const zip = mat('#F59E0B', 0.3, 0.7);
+          add(new THREE.BoxGeometry(0.46, 0.62, 0.24), fabric, 0, 0.32, 0);
+          add(new THREE.CylinderGeometry(0.23, 0.23, 0.24, 16, 1, false, 0, Math.PI), fabric, 0, 0.62, 0, Math.PI / 2, 0, Math.PI / 2);
+          add(new THREE.BoxGeometry(0.36, 0.26, 0.09), pocket, 0, 0.2, 0.15);
+          add(new THREE.BoxGeometry(0.32, 0.02, 0.02), zip, 0, 0.31, 0.2);
+          add(new THREE.BoxGeometry(0.07, 0.48, 0.04), pocket, -0.14, 0.34, -0.14);
+          add(new THREE.BoxGeometry(0.07, 0.48, 0.04), pocket, 0.14, 0.34, -0.14);
+          break;
+        }
+        case 'camera': {
+          const body = mat('#1C1917', 0.42, 0.35);
+          const silver = mat('#CBD5E1', 0.25, 0.8);
+          const lensGlass = mat('#0EA5E9', 0.08, 0.6, { emissive: '#0369A1', emissiveIntensity: 0.25 });
+          add(new THREE.BoxGeometry(0.48, 0.32, 0.2), body, 0, 0.16, 0);
+          add(new THREE.BoxGeometry(0.48, 0.07, 0.2), silver, 0, 0.33, 0);
+          add(new THREE.BoxGeometry(0.16, 0.08, 0.16), silver, -0.02, 0.39, 0);
+          add(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 22), body, 0.02, 0.17, 0.18, Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), lensGlass, 0.02, 0.17, 0.29, Math.PI / 2, 0, 0);
+          add(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 14), silver, 0.16, 0.38, 0.03);
+          break;
+        }
+        case 'speaker': {
+          const leather = mat('#1C1917', 0.75, 0.1);
+          const grille = mat('#78716C', 0.6, 0.45);
+          const gold = mat('#D97706', 0.25, 0.85);
+          add(new THREE.BoxGeometry(0.62, 0.38, 0.28), leather, 0, 0.19, 0);
+          add(new THREE.BoxGeometry(0.54, 0.3, 0.03), grille, 0, 0.19, 0.14);
+          add(new THREE.BoxGeometry(0.56, 0.02, 0.04), gold, 0, 0.35, 0.14);
+          for (let i = -1; i <= 1; i++) {
+            add(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 14), gold, i * 0.12, 0.4, 0.04);
+          }
+          break;
+        }
+        case 'rice_cooker': {
+          const white = mat('#F8FAFC', 0.3, 0.15);
+          const chrome = mat('#94A3B8', 0.25, 0.75);
+          const panel = mat('#1E293B', 0.4, 0.2);
+          const led = mat('#10B981', 0.2, 0.1, { emissive: '#10B981', emissiveIntensity: 0.8 });
+          add(new THREE.CylinderGeometry(0.26, 0.25, 0.38, 24), white, 0, 0.19, 0);
+          add(new THREE.CylinderGeometry(0.24, 0.26, 0.09, 24), chrome, 0, 0.42, 0);
+          add(new THREE.BoxGeometry(0.14, 0.04, 0.06), panel, 0, 0.48, 0);
+          add(new THREE.BoxGeometry(0.18, 0.1, 0.04), panel, 0, 0.18, 0.25);
+          add(new THREE.CylinderGeometry(0.015, 0.015, 0.02, 10), led, -0.04, 0.18, 0.275, Math.PI / 2, 0, 0);
+          break;
+        }
+        case 'table_organizer': {
+          const wood = mat('#B47B48', 0.65, 0.05);
+          const penColors = ['#DC2626', '#2563EB', '#16A34A', '#F59E0B'];
+          add(new THREE.BoxGeometry(0.52, 0.04, 0.28), wood, 0, 0.02, 0);
+          add(new THREE.BoxGeometry(0.22, 0.28, 0.24), wood, -0.13, 0.16, 0);
+          add(new THREE.BoxGeometry(0.24, 0.14, 0.24), wood, 0.12, 0.09, 0);
+          penColors.forEach((col, i) => {
+            add(new THREE.CylinderGeometry(0.014, 0.014, 0.36, 10), mat(col, 0.4, 0.1), -0.18 + i * 0.035, 0.24, (i % 2 - 0.5) * 0.06, 0.08, 0, (i - 1.5) * 0.08);
+          });
+          break;
+        }
+        case 'storage_box':
+        default: {
+          const bin = mat('#E0F2FE', 0.25, 0.05, { transparent: true, opacity: 0.72 });
+          const lid = mat('#0284C7', 0.4, 0.1);
+          const latch = mat('#1E293B', 0.5, 0.2);
+          add(new THREE.BoxGeometry(0.62, 0.34, 0.42), bin, 0, 0.17, 0);
+          add(new THREE.BoxGeometry(0.66, 0.05, 0.46), lid, 0, 0.36, 0);
+          add(new THREE.BoxGeometry(0.05, 0.1, 0.14), latch, -0.33, 0.33, 0);
+          add(new THREE.BoxGeometry(0.05, 0.1, 0.14), latch, 0.33, 0.33, 0);
+          break;
+        }
+      }
+
+      // Normalize height & ground pivot cleanly at y = 0
+      const box = new THREE.Box3().setFromObject(g);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const normScale = 0.85 / maxDim;
+
+      const wrapper = new THREE.Group();
+      g.position.set(-center.x, -box.min.y, -center.z);
+      g.scale.setScalar(normScale);
+      wrapper.add(g);
+      return wrapper;
+    }
+
+    // =========================================================================
+    // 5. 3D AVATAR, CALM SELLER NPC, NAMED BOOTH & CAMPUS STREET BUILDERS
+    // =========================================================================
+    function buildPlayerAvatar() {
+      const root = new THREE.Group();
+      const hoodie = new THREE.MeshStandardMaterial({ color: '#1C1B19', roughness: 0.7 });
+      const pants = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 });
+      const skin = new THREE.MeshStandardMaterial({ color: '#F1C29B', roughness: 0.65 });
+      const cap = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.6 });
+      const bag = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.75 });
+      const shoe = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.5 });
+
+      const makeLimb = (w, h, d, mat, foot = false) => {
+        const pivot = new THREE.Group();
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.y = -h / 2;
+        mesh.castShadow = true;
+        pivot.add(mesh);
+        if (foot) {
+          const s = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.1, d + 0.08), shoe);
+          s.position.set(0, -h + 0.04, -0.03);
+          s.castShadow = true;
+          pivot.add(s);
+        }
+        return pivot;
+      };
+
+      const leftLeg = makeLimb(0.18, 0.72, 0.18, pants, true);
+      leftLeg.position.set(-0.13, 0.72, 0);
+      const rightLeg = makeLimb(0.18, 0.72, 0.18, pants, true);
+      rightLeg.position.set(0.13, 0.72, 0);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.62, 0.28), hoodie);
+      torso.position.y = 1.04;
+      torso.castShadow = true;
+
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.18), bag);
+      backpack.position.set(0, 1.06, 0.21);
+      backpack.castShadow = true;
+
+      const leftArm = makeLimb(0.14, 0.56, 0.14, hoodie);
+      leftArm.position.set(-0.33, 1.28, 0);
+      const rightArm = makeLimb(0.14, 0.56, 0.14, hoodie);
+      rightArm.position.set(0.33, 1.28, 0);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 16), skin);
+      head.position.y = 1.54;
+      head.castShadow = true;
+
+      const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), cap);
+      capCrown.position.y = 1.56;
+      const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.16), cap);
+      capBrim.position.set(0, 1.58, -0.18);
+
+      root.add(leftLeg, rightLeg, torso, backpack, leftArm, rightArm, head, capCrown, capBrim);
+      avatarParts = { leftLeg, rightLeg, leftArm, rightArm };
+      return root;
+    }
+
+    // Calm Seller NPC: relaxed posture with arms naturally at sides (no hand waving)
+    function buildCalmSellerNPC(seller) {
+      const root = new THREE.Group();
+      const shirtMat = new THREE.MeshStandardMaterial({ color: seller.shirt || '#1E3A8A', roughness: 0.7 });
+      const apronMat = new THREE.MeshStandardMaterial({ color: '#FAF8F5', roughness: 0.85 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: '#1F2937', roughness: 0.8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#ECC19C', roughness: 0.65 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: '#1C1917', roughness: 0.8 });
+
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.72, 0.22), pantsMat);
+      legs.position.y = 0.36;
+      legs.castShadow = true;
+
+      const chest = new THREE.Group();
+      chest.position.y = 1.02;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.6, 0.26), shirtMat);
+      torso.castShadow = true;
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.03), apronMat);
+      apron.position.set(0, -0.08, 0.14);
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.52, 0.13), shirtMat);
+      leftArm.position.set(-0.31, -0.02, 0);
+      leftArm.castShadow = true;
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.52, 0.13), shirtMat);
+      rightArm.position.set(0.31, -0.02, 0);
+      rightArm.castShadow = true;
+      chest.add(torso, apron, leftArm, rightArm);
+
+      const head = new THREE.Group();
+      head.position.y = 1.52;
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 18, 16), skinMat);
+      skull.castShadow = true;
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+      hair.position.y = 0.03;
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), hairMat);
+      eyeL.position.set(-0.06, 0.02, 0.16);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.06;
+      head.add(skull, hair, eyeL, eyeR);
+
+      // Seller Name Tag above NPC head
+      const tagMat = new THREE.MeshBasicMaterial({
+        map: makeSignTexture(seller.name, '✓ Taylor’s Seller', '#1C1B19', '#34D399', 256, 68),
+        transparent: true
+      });
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.3), tagMat);
+      tag.position.set(0, 1.98, 0.05);
+
+      root.add(legs, chest, head, tag);
+      return { root, head, chest };
+    }
+
+    function createNamedBooth(booth) {
+      const group = new THREE.Group();
+      const isLeft = booth.side === 'left';
+      const xPos = isLeft ? -6.3 : 6.3;
+      group.position.set(xPos, 0, booth.z);
+      group.rotation.y = isLeft ? Math.PI / 2 : -Math.PI / 2;
+
+      const woodDark = new THREE.MeshStandardMaterial({ color: '#5C4033', roughness: 0.78 });
+      const woodLight = new THREE.MeshStandardMaterial({ color: '#C8A27A', roughness: 0.65 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: '#FAF8F5', roughness: 0.85 });
+
+      // Platform Floor
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.14, 3.2), woodDark);
+      floor.position.y = 0.07;
+      floor.receiveShadow = true;
+      group.add(floor);
+
+      // Back Wall
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.9, 0.14), wallMat);
+      backWall.position.set(0, 1.55, -1.45);
+      backWall.castShadow = true;
+      backWall.receiveShadow = true;
+      group.add(backWall);
+
+      // 4 Timber Corner Posts
+      [[-2.35, -1.45], [2.35, -1.45], [-2.35, 1.35], [2.35, 1.35]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.15, 0.16), woodDark);
+        post.position.set(px, 1.64, pz);
+        post.castShadow = true;
+        group.add(post);
+      });
+
+      // Front Display Counter + Top Shelf
+      const counterBase = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.94, 0.95), woodDark);
+      counterBase.position.set(0, 0.54, 0.92);
+      counterBase.castShadow = true;
+      counterBase.receiveShadow = true;
+      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.85, 0.09, 1.15), woodLight);
+      counterTop.position.set(0, 1.04, 0.95);
+      counterTop.castShadow = true;
+      counterTop.receiveShadow = true;
+      group.add(counterBase, counterTop);
+
+      // Striped Market Awning
+      const stripeCount = 8;
+      const stripeW = 5.1 / stripeCount;
+      for (let i = 0; i < stripeCount; i++) {
+        const sMat = new THREE.MeshStandardMaterial({
+          color: i % 2 === 0 ? booth.awningColor : booth.stripeColor,
+          roughness: 0.72
+        });
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(stripeW, 0.1, 3.65), sMat);
+        slat.position.set(-2.55 + stripeW * (i + 0.5), 3.3, 0.15);
+        slat.rotation.x = 0.14;
+        slat.castShadow = true;
+        group.add(slat);
+      }
+
+      // Crisp Overhead Booth Name Signboard
+      const signGeo = new THREE.BoxGeometry(4.4, 0.76, 0.14);
+      const signTex = makeSignTexture(
+        booth.name,
+        `BOOTH #${booth.number}  •  ${booth.products.length} VERIFIED ITEMS`,
+        '#1C1B19',
+        booth.awningColor,
+        512, 128
+      );
+      const signFront = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.35 });
+      const signSide = new THREE.MeshStandardMaterial({ color: '#1C1B19', roughness: 0.5 });
+      const signBoard = new THREE.Mesh(signGeo, [signSide, signSide, signSide, signSide, signFront, signSide]);
+      signBoard.position.set(0, 3.62, 1.56);
+      signBoard.castShadow = true;
+      group.add(signBoard);
+
+      // Warm Under-Awning Light (brightens automatically at dusk/night)
+      const underLight = new THREE.PointLight('#FDE68A', 0.45, 8.5);
+      underLight.position.set(0, 2.85, 0.7);
+      group.add(underLight);
+      boothUnderLights.push(underLight);
+
+      // Calm Seller NPC Standing Behind Counter
+      const npc = buildCalmSellerNPC(booth.seller);
+      npc.root.position.set(0, 0.14, -0.35);
+      npc.root.rotation.y = 0;
+      group.add(npc.root);
+
+      // Tag booth & NPC meshes for click/tap interaction
+      group.traverse((obj) => {
+        if (obj.isMesh) obj.userData = { boothId: booth.id };
+      });
+
+      // Place Matched 3D Products Directly on the Counter (Clickable Individual Items!)
+      const count = booth.products.length;
+      booth.products.forEach((prod, idx) => {
+        const offsetX = count === 1 ? 0 : ((idx / (count - 1)) - 0.5) * 3.6;
+        const prodModel = buildDetailedProductModel(prod.modelType);
+        prodModel.scale.setScalar(0.68);
+        prodModel.position.set(offsetX, 1.1, 0.96);
+        prodModel.rotation.y = (idx - 2) * 0.12;
+
+        // Subtle display riser puck under each product
+        const puck = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.3, 0.04, 16),
+          new THREE.MeshStandardMaterial({ color: '#FAF8F5', roughness: 0.4 })
+        );
+        puck.position.set(offsetX, 1.09, 0.96);
+        puck.userData = { boothId: booth.id, productId: prod.id };
+        group.add(puck);
+
+        prodModel.traverse((obj) => {
+          if (obj.isMesh) obj.userData = { boothId: booth.id, productId: prod.id };
+        });
+        group.add(prodModel);
+      });
+
+      // Glowing Ground Interaction Zone Ring in Front of Booth
+      const ringMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.12, 32),
+        new THREE.MeshBasicMaterial({ color: '#F59E0B', side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+      );
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.set(0, 0.05, 2.35);
+      ringMesh.userData = { boothId: booth.id };
+      group.add(ringMesh);
+
+      // Hide matching reserved pad marker if this booth occupies it
+      reservedPads.forEach((pad) => {
+        if (pad.side === booth.side && pad.z === booth.z && pad.padMesh) {
+          pad.padMesh.visible = false;
+        }
+      });
+
+      scene.add(group);
+      boothEntries.push({ data: booth, group, ringMesh, npcHead: npc.head, npcChest: npc.chest });
+    }
+
+    function buildStreetEnvironment() {
+      // Wide Campus Ground Lawn
+      const lawn = new THREE.Mesh(
+        new THREE.PlaneGeometry(180, 180),
+        new THREE.MeshStandardMaterial({ color: '#5A7D4C', roughness: 0.95 })
+      );
+      lawn.rotation.x = -Math.PI / 2;
+      lawn.position.set(0, -0.02, -32);
+      lawn.receiveShadow = true;
+      scene.add(lawn);
+
+      // Straight Central Market Street Roadway
+      roadMaterial = new THREE.MeshStandardMaterial({ color: '#44403C', roughness: 0.85, metalness: 0.05 });
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 92), roadMaterial);
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(0, 0.01, -34);
+      road.receiveShadow = true;
+      scene.add(road);
+
+      // Warm Stone Sidewalks (Left & Right)
+      const walkMat = new THREE.MeshStandardMaterial({ color: '#D6D0C4', roughness: 0.82 });
+      [-6.8, 6.8].forEach((sx) => {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.08, 92), walkMat);
+        sw.position.set(sx, 0.02, -34);
+        sw.receiveShadow = true;
+        scene.add(sw);
+      });
+
+      // Decorative Center Promenade Stone Medallions
+      const stripeMat = new THREE.MeshStandardMaterial({ color: '#A8A29E', roughness: 0.8 });
+      for (let z = 4; z >= -72; z -= 6) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.2), stripeMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(0, 0.02, z);
+        scene.add(dash);
+      }
+
+      // Entrance & Exit Campus Archways
+      const buildArch = (zPos, title, sub) => {
+        const arch = new THREE.Group();
+        const pillarMat = new THREE.MeshStandardMaterial({ color: '#1C1B19', roughness: 0.55 });
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), pillarMat);
+        pL.position.set(-4.5, 2.6, zPos); pL.castShadow = true;
+        const pR = pL.clone(); pR.position.x = 4.5;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.15, 0.45), [
+          pillarMat, pillarMat, pillarMat, pillarMat,
+          new THREE.MeshStandardMaterial({ map: makeSignTexture(title, sub, '#1C1B19', '#F59E0B', 768, 128) }),
+          new THREE.MeshStandardMaterial({ map: makeSignTexture(title, sub, '#1C1B19', '#F59E0B', 768, 128) })
+        ]);
+        beam.position.set(0, 5.1, zPos); beam.castShadow = true;
+        arch.add(pL, pR, beam);
+        scene.add(arch);
+      };
+      buildArch(7.5, 'NEXTHAND CAMPUS MARKET', 'TAYLOR’S UNIVERSITY  •  SECOND-HAND STREET');
+      buildArch(-75, 'THANK YOU FOR REUSING', 'SDG 12  •  RESPONSIBLE CONSUMPTION');
+
+      // Streetlamps & Overhead Festive String Bulbs
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.4, metalness: 0.6 });
+      for (let z = -3; z >= -68; z -= 14) {
+        [-4.5, 4.5].forEach((lx) => {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.4, 10), poleMat);
+          pole.position.set(lx, 2.2, z); pole.castShadow = true;
+          const bulbMat = new THREE.MeshStandardMaterial({ color: '#FEF3C7', emissive: '#FBBF24', emissiveIntensity: 0.25 });
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), bulbMat);
+          bulb.position.set(lx, 4.45, z);
+          scene.add(pole, bulb);
+          streetLampBulbs.push(bulbMat);
+
+          const pLight = new THREE.PointLight('#FCD34D', 0, 14);
+          pLight.position.set(lx, 4.2, z);
+          scene.add(pLight);
+          streetLampLights.push(pLight);
+        });
+
+        // Overhead Festive String Lights spanning the street
+        for (let i = -3; i <= 3; i++) {
+          const bx = i * 1.2;
+          const sag = 4.35 - (1 - (i / 3.2) ** 2) * 0.45;
+          const sMat = new THREE.MeshStandardMaterial({ color: '#FFFBEB', emissive: '#FDE68A', emissiveIntensity: 0.3 });
+          const sBulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), sMat);
+          sBulb.position.set(bx, sag, z);
+          scene.add(sBulb);
+          stringLightBulbs.push(sMat);
+        }
+      }
+
+      // Stylized Campus Trees lining both sides behind the booths
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#5C4033', roughness: 0.9 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#2F6B3E', roughness: 0.85 });
+      for (let z = 2; z >= -72; z -= 9) {
+        [-11.2, 11.2].forEach((tx) => {
+          const tree = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 10), trunkMat);
+          trunk.position.y = 1.1; trunk.castShadow = true;
+          const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), leafMat);
+          crown1.position.y = 2.9; crown1.castShadow = true;
+          const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), leafMat);
+          crown2.position.set(0.45, 3.6, -0.2); crown2.castShadow = true;
+          tree.add(trunk, crown1, crown2);
+          tree.position.set(tx + (Math.sin(z) * 0.6), 0, z);
+          scene.add(tree);
+        });
+      }
+
+      // 2 Reserved Pop-Up Pads for AI "+ Sell" Live Booth Publishing
+      reservedPads.forEach((pad, idx) => {
+        const px = pad.side === 'left' ? -6.3 : 6.3;
+        const padMat = new THREE.MeshBasicMaterial({
+          map: makeSignTexture(`RESERVED PAD #${9 + idx}`, 'Click + Sell AI to Publish Live', '#15803D', '#DCFCE7', 384, 160)
+        });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.14, 2.8), [
+          new THREE.MeshStandardMaterial({ color: '#15803D' }),
+          new THREE.MeshStandardMaterial({ color: '#15803D' }),
+          padMat,
+          new THREE.MeshStandardMaterial({ color: '#15803D' }),
+          new THREE.MeshStandardMaterial({ color: '#15803D' }),
+          new THREE.MeshStandardMaterial({ color: '#15803D' })
+        ]);
+        mesh.position.set(px, 0.08, pad.z);
+        mesh.rotation.y = pad.side === 'left' ? Math.PI / 2 : -Math.PI / 2;
+        scene.add(mesh);
+        pad.padMesh = mesh;
+      });
+
+      // Celestial Objects: Sun, Moon, Starfield & Rain Particle System
+      sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 20, 20),
+        new THREE.MeshBasicMaterial({ color: '#FDE047' })
+      );
+      scene.add(sunMesh);
+
+      moonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.0, 20, 20),
+        new THREE.MeshBasicMaterial({ color: '#E2E8F0' })
+      );
+      scene.add(moonMesh);
+
+      const starGeo = new THREE.BufferGeometry();
+      const starVerts = [];
+      for (let i = 0; i < 320; i++) {
+        starVerts.push((Math.random() - 0.5) * 160, 26 + Math.random() * 48, -35 + (Math.random() - 0.5) * 160);
+      }
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+      starField = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#FFFFFF', size: 0.45, transparent: true, opacity: 0.85 }));
+      scene.add(starField);
+
+      const rainGeo = new THREE.BufferGeometry();
+      const rainVerts = [];
+      for (let i = 0; i < 900; i++) {
+        rainVerts.push((Math.random() - 0.5) * 32, Math.random() * 24, -34 + (Math.random() - 0.5) * 90);
+      }
+      rainGeo.setAttribute('position', new THREE.Float32BufferAttribute(rainVerts, 3));
+      rainSystem = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#BAE6FD', size: 0.16, transparent: true, opacity: 0.72 }));
+      rainSystem.visible = false;
+      scene.add(rainSystem);
+    }
+
+    function initMainThreeScene() {
+      const container = document.getElementById('scene-container');
+      clock = new THREE.Clock();
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#B7D8F2');
+      scene.fog = new THREE.Fog('#B7D8F2', 28, 96);
+
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      // Main Lights
+      hemiLight = new THREE.HemisphereLight('#E0F2FE', '#57534E', 0.75);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight('#FFFBEB', 1.2);
+      sunLight.position.set(22, 34, 16);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 120;
+      const d = 44;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      // Build Street, All 8 Named Booths, and Player Avatar
+      buildStreetEnvironment();
+      boothsData.forEach((b) => createNamedBooth(b));
+
+      avatarGroup = buildPlayerAvatar();
+      avatarGroup.position.set(player.x, 0.06, player.z);
+      scene.add(avatarGroup);
+
+      // Wire Inputs, 3D Product Studio, Weather Clock & Resize
+      setupStreetInputs();
+      initProductStudio();
+      updateSkyAndWeather();
+      setInterval(() => { if (weatherMode === 'live') updateSkyAndWeather(); }, 30000);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    // =========================================================================
+    // 6. REAL-WORLD TIME SUN, MOON & DYNAMIC WEATHER SYSTEM
+    // =========================================================================
+    function toggleWeatherDropdown() {
+      document.getElementById('weather-dropdown').classList.toggle('hidden');
+    }
+
+    function setWeatherPreset(mode) {
+      weatherMode = mode;
+      ['live', 'sunny', 'sunset', 'night', 'rain'].forEach((m) => {
+        document.getElementById(`w-check-${m}`).classList.toggle('hidden', m !== mode);
+      });
+      document.getElementById('weather-dropdown').classList.add('hidden');
+      updateSkyAndWeather();
+      if (rainNoiseGain && audioCtx) {
+        rainNoiseGain.gain.setTargetAtTime(mode === 'rain' ? 0.16 : 0.0001, audioCtx.currentTime, 0.25);
+      }
+      const labels = { live: 'Live Real-World Time', sunny: 'Sunny Campus Day', sunset: 'Golden Sunset', night: 'Starry Campus Night', rain: 'Tropical Rain Shower' };
+      showToast(`Weather & Sky: ${labels[mode]}`);
+    }
+
+    function updateSkyAndWeather() {
+      if (!scene || !sunLight) return;
+      const now = new Date();
+      let hour = now.getHours() + now.getMinutes() / 60;
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      let clockText = `LIVE • ${hh}:${mm}`;
+      let isRain = false;
+
+      if (weatherMode === 'sunny') { hour = 12.2; clockText = '12:15'; }
+      else if (weatherMode === 'sunset') { hour = 18.25; clockText = '18:15'; }
+      else if (weatherMode === 'night') { hour = 21.5; clockText = '21:30'; }
+      else if (weatherMode === 'rain') { hour = 15.5; clockText = 'RAIN'; isRain = true; }
+
+      // Compute Sun/Moon Arc Angle (6:00 sunrise -> 12:00 zenith -> 18:00 sunset)
+      const sunAngle = ((hour - 6) / 12) * Math.PI;
+      const sunY = Math.sin(sunAngle) * 44;
+      const sunX = -Math.cos(sunAngle) * 44;
+      sunMesh.position.set(sunX, Math.max(-15, sunY), -58);
+      sunMesh.visible = !isRain && sunY > -3;
+
+      const moonAngle = sunAngle + Math.PI;
+      const moonY = Math.sin(moonAngle) * 42;
+      const moonX = -Math.cos(moonAngle) * 42;
+      moonMesh.position.set(moonX, Math.max(-15, moonY), -58);
+      moonMesh.visible = !isRain && moonY > -2;
+
+      const isNight = hour < 6.0 || hour >= 19.2;
+      const isSunset = (hour >= 17.3 && hour < 19.2) || (hour >= 6.0 && hour < 7.3);
+
+      let skyHex = '#9ECDF4';
+      let icon = '☀️';
+      let sunInt = 1.25;
+      let hemiInt = 0.78;
+      let lampOn = 0;
+
+      if (isRain) {
+        skyHex = '#64748B';
+        icon = '🌧️';
+        sunInt = 0.5;
+        hemiInt = 0.65;
+        lampOn = 0.85;
+      } else if (isNight) {
+        skyHex = '#0F172A';
+        icon = '🌙';
+        sunInt = 0.32;
+        hemiInt = 0.38;
+        lampOn = 1.25;
+      } else if (isSunset) {
+        skyHex = '#F59E7B';
+        icon = '🌅';
+        sunInt = 0.92;
+        hemiInt = 0.62;
+        lampOn = 0.9;
+      }
+
+      scene.background.set(skyHex);
+      scene.fog.color.set(skyHex);
+      sunLight.intensity = sunInt;
+      sunLight.color.set(isNight ? '#93C5FD' : (isSunset ? '#FDBA74' : '#FFFBEB'));
+      sunLight.position.set(isNight ? moonX : sunX, Math.max(12, isNight ? moonY : sunY), -10);
+      hemiLight.intensity = hemiInt;
+
+      starField.visible = isNight && !isRain;
+      rainSystem.visible = isRain;
+      if (roadMaterial) {
+        roadMaterial.roughness = isRain ? 0.28 : 0.85;
+        roadMaterial.metalness = isRain ? 0.35 : 0.05;
+      }
+
+      streetLampBulbs.forEach((m) => { m.emissiveIntensity = lampOn > 0 ? 1.8 : 0.2; });
+      streetLampLights.forEach((l) => { l.intensity = lampOn; });
+      stringLightBulbs.forEach((m) => { m.emissiveIntensity = lampOn > 0 ? 2.1 : 0.25; });
+      boothUnderLights.forEach((l) => { l.intensity = lampOn > 0 ? 1.15 : 0.4; });
+
+      document.getElementById('weather-icon').textContent = icon;
+      document.getElementById('weather-clock-label').textContent = clockText;
+    }
+
+    // =========================================================================
+    // 7. DEDICATED PERSISTENT 3D PRODUCT STUDIO VIEWER
+    // =========================================================================
+    function initProductStudio() {
+      const wrap = document.getElementById('studio-canvas-wrap');
+      if (!wrap || studioRenderer) return;
+
+      studioScene = new THREE.Scene();
+      studioScene.background = new THREE.Color('#EFECE6');
+
+      studioCamera = new THREE.PerspectiveCamera(42, 16 / 10, 0.1, 40);
+
+      studioRenderer = new THREE.WebGLRenderer({ antialias: true });
+      studioRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      studioRenderer.shadowMap.enabled = true;
+      studioRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      wrap.innerHTML = '';
+      wrap.appendChild(studioRenderer.domElement);
+
+      // 3-Point Studio Lighting
+      studioScene.add(new THREE.HemisphereLight('#FFFFFF', '#D6D0C4', 0.85));
+      const key = new THREE.DirectionalLight('#FFFBEB', 1.25);
+      key.position.set(3.5, 5.5, 4.5);
+      key.castShadow = true;
+      const rim = new THREE.DirectionalLight('#BAE6FD', 0.55);
+      rim.position.set(-4, 3, -3.5);
+      studioScene.add(key, rim);
+
+      // Sleek Turntable Pedestal
+      studioTurntable = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.25, 0.14, 36),
+        new THREE.MeshStandardMaterial({ color: '#FAF8F5', roughness: 0.35, metalness: 0.1 })
+      );
+      studioTurntable.position.y = -0.07;
+      studioTurntable.receiveShadow = true;
+      studioScene.add(studioTurntable);
+
+      // Mouse & Touch Orbit + Wheel Zoom inside Studio Stage
+      const dom = studioRenderer.domElement;
+      dom.addEventListener('mousedown', (e) => { studioDragging = true; studioLastX = e.clientX; studioLastY = e.clientY; });
+      window.addEventListener('mousemove', (e) => {
+        if (!studioDragging) return;
+        studioRotY -= (e.clientX - studioLastX) * 0.012;
+        studioRotX = Math.max(-0.15, Math.min(1.05, studioRotX + (e.clientY - studioLastY) * 0.008));
+        studioLastX = e.clientX; studioLastY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { studioDragging = false; });
+
+      dom.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          studioDragging = true;
+          studioLastX = e.touches[0].clientX;
+          studioLastY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      dom.addEventListener('touchmove', (e) => {
+        if (studioDragging && e.touches.length === 1) {
+          studioRotY -= (e.touches[0].clientX - studioLastX) * 0.014;
+          studioRotX = Math.max(-0.15, Math.min(1.05, studioRotX + (e.touches[0].clientY - studioLastY) * 0.01));
+          studioLastX = e.touches[0].clientX;
+          studioLastY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      dom.addEventListener('touchend', () => { studioDragging = false; });
+      dom.addEventListener('wheel', (e) => { e.preventDefault(); studioZoom(e.deltaY > 0 ? 0.25 : -0.25); }, { passive: false });
+    }
+
+    function loadProductIntoStudio(modelType) {
+      if (!studioScene) initProductStudio();
+      if (studioModelGroup) studioScene.remove(studioModelGroup);
+      studioModelGroup = buildDetailedProductModel(modelType);
+      studioModelGroup.scale.setScalar(1.35);
+      studioScene.add(studioModelGroup);
+      resetStudioAngle();
+      setTimeout(resizeStudioRenderer, 40);
+    }
+
+    function resizeStudioRenderer() {
+      const wrap = document.getElementById('studio-canvas-wrap');
+      if (!wrap || !studioRenderer || !studioCamera) return;
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (w > 0 && h > 0) {
+        studioCamera.aspect = w / h;
+        studioCamera.updateProjectionMatrix();
+        studioRenderer.setSize(w, h);
+      }
+    }
+
+    function studioZoom(delta) {
+      studioCamDist = Math.max(1.5, Math.min(4.8, studioCamDist + delta));
+    }
+
+    function toggleStudioAutoRotate() {
+      studioAutoRotate = !studioAutoRotate;
+      const btn = document.getElementById('btn-studio-autorotate');
+      btn.textContent = `Auto-Spin: ${studioAutoRotate ? 'ON' : 'OFF'}`;
+      btn.className = studioAutoRotate
+        ? 'px-2.5 h-8 rounded-lg bg-[#1C1B19] text-white text-[11px] font-semibold cursor-pointer'
+        : 'px-2.5 h-8 rounded-lg bg-stone-200 text-[#1C1B19] text-[11px] font-semibold cursor-pointer';
+    }
+
+    function resetStudioAngle() {
+      studioRotY = 0.55;
+      studioRotX = 0.24;
+      studioCamDist = 2.85;
+    }
+
+    // =========================================================================
+    // 8. WEB AUDIO API — BOSSA LOUNGE SHOPPING BGM + LIVE VISUALIZER
+    // =========================================================================
+    function midiToFreq(m) {
+      return 440 * Math.pow(2, (m - 69) / 12);
+    }
+
+    function initWebAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.78;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.32;
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+
+      // Dynamic spatial filter modulated by booth proximity
+      ambientFilter = audioCtx.createBiquadFilter();
+      ambientFilter.type = 'lowpass';
+      ambientFilter.frequency.value = 4200;
+      ambientFilter.connect(masterGain);
+
+      bgmSynthGain = audioCtx.createGain();
+      bgmSynthGain.gain.value = 0.85;
+      bgmSynthGain.connect(ambientFilter);
+
+      // Shared white noise buffer for crisp bossa hi-hat, shaker & rain
+      const bufSize = audioCtx.sampleRate * 2;
+      bgmNoiseBuf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const out = bgmNoiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) out[i] = Math.random() * 2 - 1;
+
+      const rainNoise = audioCtx.createBufferSource();
+      rainNoise.buffer = bgmNoiseBuf;
+      rainNoise.loop = true;
+      const rainFilter = audioCtx.createBiquadFilter();
+      rainFilter.type = 'bandpass';
+      rainFilter.frequency.value = 1100;
+      rainNoiseGain = audioCtx.createGain();
+      rainNoiseGain.gain.value = weatherMode === 'rain' ? 0.16 : 0.0001;
+      rainNoise.connect(rainFilter);
+      rainFilter.connect(rainNoiseGain);
+      rainNoiseGain.connect(masterGain);
+      rainNoise.start();
+    }
+
+    // Play a warm Rhodes electric piano chord (bossa-nova lounge vibe)
+    function playRhodesChord(midiNotes, time, dur = 0.42, vol = 0.09) {
+      midiNotes.forEach((m, idx) => {
+        const freq = midiToFreq(m);
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, time);
+        osc2.frequency.setValueAtTime(freq * 2, time);
+
+        const g2 = audioCtx.createGain();
+        g2.gain.setValueAtTime(0.18, time);
+        g2.gain.exponentialRampToValueAtTime(0.01, time + 0.12);
+
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(vol, time + 0.012 + idx * 0.004);
+        g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc1.connect(g);
+        osc2.connect(g2);
+        g2.connect(g);
+        g.connect(bgmSynthGain);
+
+        osc1.start(time); osc2.start(time);
+        osc1.stop(time + dur + 0.03); osc2.stop(time + dur + 0.03);
+      });
+    }
+
+    // Play bouncy lounge finger bass
+    function playLoungeBass(midiNote, time, dur = 0.28, vol = 0.24) {
+      const freq = midiToFreq(midiNote);
+      const osc = audioCtx.createOscillator();
+      const sub = audioCtx.createOscillator();
+      const flt = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+
+      osc.type = 'triangle';
+      sub.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      sub.frequency.setValueAtTime(freq * 0.5, time);
+
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(720, time);
+      flt.frequency.exponentialRampToValueAtTime(220, time + dur);
+
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(vol, time + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      osc.connect(flt); sub.connect(flt);
+      flt.connect(g); g.connect(bgmSynthGain);
+      osc.start(time); sub.start(time);
+      osc.stop(time + dur + 0.02); sub.stop(time + dur + 0.02);
+    }
+
+    // Play bright Nintendo-shop style electric vibraphone / bell lead
+    function playBellLead(midiNote, time, dur = 0.30, vol = 0.12) {
+      const freq = midiToFreq(midiNote);
+      const osc = audioCtx.createOscillator();
+      const bell = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const bg = audioCtx.createGain();
+
+      osc.type = 'sine';
+      bell.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      bell.frequency.setValueAtTime(freq * 3, time);
+
+      bg.gain.setValueAtTime(0.22, time);
+      bg.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(vol, time + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+      osc.connect(g);
+      bell.connect(bg); bg.connect(g);
+      g.connect(bgmSynthGain);
+      osc.start(time); bell.start(time);
+      osc.stop(time + dur + 0.03); bell.stop(time + dur + 0.03);
+    }
+
+    // Crisp bossa kick, wooden rimshot & brushed hi-hat
+    function playBossaDrum(type, time) {
+      if (type === 'kick') {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(118, time);
+        osc.frequency.exponentialRampToValueAtTime(46, time + 0.09);
+        g.gain.setValueAtTime(0.26, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+        osc.connect(g); g.connect(bgmSynthGain);
+        osc.start(time); osc.stop(time + 0.13);
+      } else if (type === 'rim') {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(860, time);
+        osc.frequency.exponentialRampToValueAtTime(340, time + 0.025);
+        g.gain.setValueAtTime(0.11, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+        osc.connect(g); g.connect(bgmSynthGain);
+        osc.start(time); osc.stop(time + 0.04);
+      } else if (type === 'hat') {
+        const src = audioCtx.createBufferSource();
+        src.buffer = bgmNoiseBuf;
+        const hp = audioCtx.createBiquadFilter();
+        hp.type = 'highpass'; hp.frequency.value = 6800;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.042, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+        src.connect(hp); hp.connect(g); g.connect(bgmSynthGain);
+        src.start(time); src.stop(time + 0.045);
+      }
+    }
+
+    // 8-Bar Bossa Lounge Shopping Loop (16th-note grid @ 116 BPM)
+    const BOSSA_CHORDS = [
+      [53, 57, 60, 64], // Fmaj7
+      [52, 55, 59, 62], // Em7
+      [50, 53, 57, 60], // Dm7
+      [55, 59, 62, 65], // G7
+      [48, 55, 59, 64], // Cmaj7
+      [57, 60, 64, 67], // Am7
+      [50, 53, 57, 64], // Dm9
+      [55, 59, 62, 65]  // G7
+    ];
+    const BOSSA_BASS_ROOTS = [41, 40, 38, 43, 36, 45, 38, 43];
+    // 64 eighth-note melody slots across 8 bars (0 = rest), playful C-major shopping motif
+    const BOSSA_MELODY = [
+      76, 0, 72, 74, 76, 0, 79, 0,   // Bar 1 (Fmaj7)
+      74, 0, 71, 0,  72, 74, 71, 0,  // Bar 2 (Em7)
+      69, 0, 72, 74, 76, 0, 74, 72,  // Bar 3 (Dm7)
+      74, 0, 79, 0,  77, 0, 74, 0,   // Bar 4 (G7)
+      76, 0, 79, 81, 79, 0, 76, 72,  // Bar 5 (Cmaj7)
+      74, 76, 72, 0, 69, 0, 72, 0,   // Bar 6 (Am7)
+      74, 0, 76, 77, 76, 0, 74, 72,  // Bar 7 (Dm9)
+      74, 0, 71, 74, 72, 0, 0, 0     // Bar 8 (G7 -> resolve)
+    ];
+
+    function startBossaSequencer() {
+      if (bgmTimerId) return;
+      const sixteenthMs = (60 / 116 / 4) * 1000; // ~129.3 ms per 16th note
+      bgmTimerId = setInterval(() => {
+        if (!audioEnabled || !audioCtx || bgmSourceMode !== 'synth') return;
+        const now = audioCtx.currentTime + 0.02;
+        const stepInBar = bgmStep % 16;
+        const barIdx = Math.floor(bgmStep / 16) % 8;
+        const root = BOSSA_BASS_ROOTS[barIdx];
+        const chord = BOSSA_CHORDS[barIdx];
+
+        // Bossa Kick Pattern (beats 1, 2.75, 3, 4.75)
+        if (stepInBar === 0 || stepInBar === 6 || stepInBar === 8 || stepInBar === 14) {
+          playBossaDrum('kick', now);
+        }
+        // Bossa Rimshot Clave (syncopated 3-2 clave)
+        const rimSteps = barIdx % 2 === 0 ? [0, 3, 6, 10, 12] : [2, 6, 10, 13];
+        if (rimSteps.includes(stepInBar)) {
+          playBossaDrum('rim', now);
+        }
+        // Crisp 8th-note hi-hat shaker
+        if (stepInBar % 2 === 0) {
+          playBossaDrum('hat', now);
+        }
+        // Syncopated Rhodes Chords
+        const compSteps = barIdx % 2 === 0 ? [0, 6, 12] : [2, 8, 14];
+        if (compSteps.includes(stepInBar)) {
+          playRhodesChord(chord, now, stepInBar === 0 ? 0.52 : 0.34, 0.085);
+        }
+        // Groovy Bassline (root & fifth)
+        if (stepInBar === 0) playLoungeBass(root, now, 0.34, 0.25);
+        else if (stepInBar === 6) playLoungeBass(root + 7, now, 0.20, 0.21);
+        else if (stepInBar === 8) playLoungeBass(root + 7, now, 0.32, 0.23);
+        else if (stepInBar === 14) playLoungeBass(root, now, 0.18, 0.20);
+
+        // Bell / Vibraphone Lead Melody on 8th-note grid
+        if (stepInBar % 2 === 0) {
+          const melIdx = (barIdx * 8) + (stepInBar / 2);
+          const note = BOSSA_MELODY[melIdx];
+          if (note > 0) playBellLead(note, now, 0.30, 0.11);
+        }
+
+        bgmStep = (bgmStep + 1) % 128;
+      }, sixteenthMs);
+    }
+
+    function toggleAudioDropdown() {
+      document.getElementById('audio-dropdown').classList.toggle('hidden');
+    }
+
+    function selectAudioSource(mode) {
+      bgmSourceMode = mode;
+      document.getElementById('a-check-synth').classList.toggle('hidden', mode !== 'synth');
+      document.getElementById('a-check-file').classList.toggle('hidden', mode !== 'file');
+      document.getElementById('audio-dropdown').classList.add('hidden');
+      if (customAudioEl) {
+        if (mode === 'file' && audioEnabled) customAudioEl.play().catch(() => {});
+        else customAudioEl.pause();
+      }
+      if (!audioEnabled) toggleSpatialAudio();
+      showToast(mode === 'synth' ? 'Playing NextHand Lounge Bossa BGM' : 'Playing Custom Audio Track');
+    }
+
+    function loadCustomAudioTrack(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!audioCtx) initWebAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const url = URL.createObjectURL(file);
+      if (!customAudioEl) {
+        customAudioEl = new Audio();
+        customAudioEl.loop = true;
+        customMediaSource = audioCtx.createMediaElementSource(customAudioEl);
+        customMediaSource.connect(ambientFilter);
+      }
+      customAudioEl.src = url;
+      const nameBox = document.getElementById('custom-bgm-name');
+      nameBox.textContent = `Loaded: ${file.name}`;
+      nameBox.classList.remove('hidden');
+
+      bgmSourceMode = 'file';
+      document.getElementById('a-check-synth').classList.add('hidden');
+      document.getElementById('a-check-file').classList.remove('hidden');
+      document.getElementById('audio-dropdown').classList.add('hidden');
+
+      if (!audioEnabled) toggleSpatialAudio();
+      else customAudioEl.play().catch(() => {});
+      showToast(`Custom BGM loaded: ${file.name}`);
+    }
+
+    function toggleSpatialAudio() {
+      if (!audioCtx) initWebAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      audioEnabled = !audioEnabled;
+      masterGain.gain.setTargetAtTime(audioEnabled ? 0.32 : 0.0001, audioCtx.currentTime, 0.08);
+      document.getElementById('audio-status-dot').className = audioEnabled
+        ? 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0'
+        : 'w-2 h-2 rounded-full bg-stone-400 shrink-0';
+
+      if (audioEnabled) {
+        startBossaSequencer();
+        if (bgmSourceMode === 'file' && customAudioEl) customAudioEl.play().catch(() => {});
+        playChime(523.25, 0.12);
+        showToast(bgmSourceMode === 'synth' ? '♫ Lounge Bossa BGM Playing' : '♫ Custom Audio Track Playing');
+      } else {
+        if (customAudioEl) customAudioEl.pause();
+      }
+    }
+
+    function playChime(freq = 659.25, dur = 0.12) {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + dur);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g); g.connect(masterGain);
+      osc.start(now); osc.stop(now + dur);
+    }
+
+    function playFootstep() {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(110 + Math.random() * 20, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.055);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(g); g.connect(masterGain);
+      osc.start(now); osc.stop(now + 0.06);
+    }
+
+    function drawAudioVisualizer(minDist) {
+      const c = document.getElementById('audio-visualizer');
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      if (audioEnabled && analyser && ambientFilter) {
+        const prox = Math.max(0, Math.min(1, 1 - minDist / 10));
+        ambientFilter.frequency.setTargetAtTime(2400 + prox * 3600, audioCtx.currentTime, 0.1);
+        analyser.getByteFrequencyData(freqData);
+        for (let i = 0; i < 10; i++) {
+          const h = Math.max(2, (freqData[i + 1] / 255) * (c.height - 2));
+          ctx.fillStyle = i % 2 === 0 ? '#FBBF24' : '#34D399';
+          ctx.fillRect(2 + i * 4, c.height - h - 1, 2.6, h);
+        }
+      } else {
+        ctx.fillStyle = '#57534E';
+        for (let i = 0; i < 10; i++) ctx.fillRect(2 + i * 4, c.height - 3, 2.6, 2);
+      }
+    }
+
+    // =========================================================================
+    // 9. DESKTOP + MOBILE TOUCH JOYSTICK + RAYCAST CLICKING INPUTS
+    // =========================================================================
+    function setupStreetInputs() {
+      // Keyboard
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
+        if (k === 's' || e.key === 'ArrowDown') keys.s = true;
+        if (k === 'a' || e.key === 'ArrowLeft') keys.a = true;
+        if (k === 'd' || e.key === 'ArrowRight') keys.d = true;
+        if (k === 'v') toggleCameraMode();
+        if (k === 'e' && nearestBooth) openBoothCatalog(nearestBooth);
+        if (k === 'escape') {
+          closeProductDetail(); closeBoothCatalog(); closeSellAIModal(); closeDirectoryModal(); closeSavedDrawer();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') keys.w = false;
+        if (k === 's' || e.key === 'ArrowDown') keys.s = false;
+        if (k === 'a' || e.key === 'ArrowLeft') keys.a = false;
+        if (k === 'd' || e.key === 'ArrowRight') keys.d = false;
+      });
+
+      // Virtual Thumb Joystick (Mobile & Desktop Touch/Mouse)
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      const maxR = 36;
+
+      const updateStick = (clientX, clientY) => {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx, dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVec.x = dx / maxR;
+        joyVec.y = -dy / maxR;
+      };
+      const resetStick = () => {
+        joyVec.active = false; joyVec.x = 0; joyVec.y = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      };
+
+      joyZone.addEventListener('touchstart', (e) => { e.preventDefault(); joyVec.active = true; updateStick(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      joyZone.addEventListener('touchmove', (e) => { e.preventDefault(); if (joyVec.active) updateStick(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+      joyZone.addEventListener('touchend', resetStick);
+      joyZone.addEventListener('mousedown', (e) => { joyVec.active = true; updateStick(e.clientX, e.clientY); });
+      window.addEventListener('mousemove', (e) => { if (joyVec.active) updateStick(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', () => { if (joyVec.active) resetStick(); });
+
+      // Canvas Orbit Drag + Raycast Direct Click/Tap on Booth, NPC, or Individual 3D Product!
+      const canvas = renderer.domElement;
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let dragging = false, startX = 0, startY = 0, lastX = 0, lastY = 0;
+
+      const handleTapOrClick = (clientX, clientY) => {
+        pointer.x = (clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(scene.children, true);
+        for (const hit of hits) {
+          const ud = hit.object.userData;
+          if (ud && ud.productId && ud.boothId) {
+            const b = boothsData.find((x) => x.id === ud.boothId);
+            const p = b && b.products.find((x) => x.id === ud.productId);
+            if (b && p) { activeBooth = b; openProductDetail(p, b); return; }
+          }
+          if (ud && ud.boothId) {
+            const b = boothsData.find((x) => x.id === ud.boothId);
+            if (b) { openBoothCatalog(b); return; }
+          }
+        }
+      };
+
+      canvas.addEventListener('mousedown', (e) => { dragging = true; startX = lastX = e.clientX; startY = lastY = e.clientY; });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        camYawOffset -= (e.clientX - lastX) * 0.005;
+        camPitch = Math.max(0.05, Math.min(0.85, camPitch + (e.clientY - lastY) * 0.004));
+        lastX = e.clientX; lastY = e.clientY;
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (dragging && Math.hypot(e.clientX - startX, e.clientY - startY) < 7 && e.target === canvas) {
+          handleTapOrClick(e.clientX, e.clientY);
+        }
+        dragging = false;
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          dragging = true;
+          startX = lastX = e.touches[0].clientX;
+          startY = lastY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (dragging && e.touches.length === 1) {
+          camYawOffset -= (e.touches[0].clientX - lastX) * 0.006;
+          camPitch = Math.max(0.05, Math.min(0.85, camPitch + (e.touches[0].clientY - lastY) * 0.005));
+          lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', (e) => {
+        if (dragging && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          if (Math.hypot(t.clientX - startX, t.clientY - startY) < 10) {
+            handleTapOrClick(t.clientX, t.clientY);
+          }
+        }
+        dragging = false;
+      });
+    }
+
+    function toggleCameraMode() {
+      cameraMode = cameraMode === 'third' ? 'first' : 'third';
+      document.getElementById('camera-mode-label').textContent = cameraMode === 'third' ? '3rd Person' : '1st Person';
+      document.getElementById('camera-mode-short').textContent = cameraMode === 'third' ? '3P' : '1P';
+      avatarGroup.visible = cameraMode === 'third';
+      camYawOffset = 0;
+      showToast(`Switched to ${cameraMode === 'third' ? '3rd-Person Avatar' : '1st-Person Eye-Level'} View`);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeStudioRenderer();
+    }
+
+    // =========================================================================
+    // 10. MAIN RENDER LOOP (STREET + RAIN + CALM NPCs + STUDIO VIEWER)
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      const anyModalOpen = !document.getElementById('booth-catalog-modal').classList.contains('hidden') ||
+                           !document.getElementById('product-detail-modal').classList.contains('hidden') ||
+                           !document.getElementById('sell-ai-modal').classList.contains('hidden');
+
+      // Player Movement (WASD + Virtual Joystick)
+      let fwd = 0, turn = 0;
+      if (!anyModalOpen) {
+        if (keys.w) fwd += 1;
+        if (keys.s) fwd -= 1;
+        if (keys.a) turn += 1;
+        if (keys.d) turn -= 1;
+        if (joyVec.active) {
+          fwd += joyVec.y;
+          turn -= joyVec.x;
+        }
+      }
+
+      if (Math.abs(turn) > 0.05) player.yaw += turn * 2.2 * dt;
+
+      if (Math.abs(fwd) > 0.08) {
+        const step = fwd * player.speed * dt;
+        player.x = Math.max(-3.6, Math.min(3.6, player.x - Math.sin(player.yaw) * step));
+        player.z = Math.max(-70, Math.min(5.5, player.z - Math.cos(player.yaw) * step));
+
+        player.walkCycle += dt * 11 * Math.min(1, Math.abs(fwd));
+        const sw = Math.sin(player.walkCycle) * 0.55;
+        avatarParts.leftLeg.rotation.x = sw;
+        avatarParts.rightLeg.rotation.x = -sw;
+        avatarParts.leftArm.rotation.x = -sw * 0.75;
+        avatarParts.rightArm.rotation.x = sw * 0.75;
+        avatarGroup.position.y = 0.06 + Math.abs(Math.cos(player.walkCycle)) * 0.05;
+
+        stepTimer += dt;
+        if (stepTimer > 0.34) { stepTimer = 0; playFootstep(); }
+      } else {
+        avatarParts.leftLeg.rotation.x *= 0.85;
+        avatarParts.rightLeg.rotation.x *= 0.85;
+        avatarParts.leftArm.rotation.x *= 0.85;
+        avatarParts.rightArm.rotation.x *= 0.85;
+        avatarGroup.position.y = 0.06;
+      }
+
+      avatarGroup.position.x = player.x;
+      avatarGroup.position.z = player.z;
+      avatarGroup.rotation.y = player.yaw;
+
+      // Camera Follow
+      const effYaw = player.yaw + camYawOffset;
+      if (cameraMode === 'third') {
+        const targetPos = new THREE.Vector3(
+          player.x + Math.sin(effYaw) * 5.2,
+          2.3 + camPitch * 2.5,
+          player.z + Math.cos(effYaw) * 5.2
+        );
+        camera.position.lerp(targetPos, 0.14);
+        camera.lookAt(player.x - Math.sin(effYaw) * 4, 1.45, player.z - Math.cos(effYaw) * 4);
+      } else {
+        camera.position.set(player.x, 1.72, player.z);
+        camera.lookAt(player.x - Math.sin(effYaw) * 8, 1.72 - (camPitch - 0.28) * 3.2, player.z - Math.cos(effYaw) * 8);
+      }
+
+      // Booth Proximity & Calm NPC Subtle Breathing/Head Look (Zero Hand Waving)
+      let closest = null, minDist = Infinity;
+      boothEntries.forEach((b, idx) => {
+        // Gentle chest breathing only
+        b.npcChest.scale.y = 1 + Math.sin(elapsed * 1.8 + idx) * 0.012;
+
+        const zx = b.data.side === 'left' ? -3.9 : 3.9;
+        const dist = Math.hypot(player.x - zx, player.z - b.data.z);
+        const near = dist < 3.6;
+
+        // Subtle head turn toward nearby player
+        if (near) {
+          const targetHeadY = Math.max(-0.45, Math.min(0.45, (player.z - b.data.z) * (b.data.side === 'left' ? -0.15 : 0.15)));
+          b.npcHead.rotation.y += (targetHeadY - b.npcHead.rotation.y) * 0.08;
+        } else {
+          b.npcHead.rotation.y *= 0.94;
+        }
+
+        b.ringMesh.material.color.set(near ? '#15803D' : '#F59E0B');
+        b.ringMesh.material.opacity = near ? 0.85 : 0.42 + Math.sin(elapsed * 2.5) * 0.1;
+
+        if (dist < minDist) { minDist = dist; closest = b.data; }
+      });
+
+      const promptEl = document.getElementById('proximity-prompt');
+      if (closest && minDist < 3.6 && !anyModalOpen) {
+        if (!nearestBooth || nearestBooth.id !== closest.id) playChime(659.25, 0.09);
+        nearestBooth = closest;
+        document.getElementById('prompt-booth-name').textContent = `Visit: ${closest.name}`;
+        document.getElementById('prompt-seller-info').textContent = `${closest.seller.name} • Verified Student • ${closest.products.length} Items`;
+        promptEl.classList.remove('hidden');
+      } else {
+        nearestBooth = null;
+        promptEl.classList.add('hidden');
+      }
+
+      // Animated Rain Streaks
+      if (rainSystem.visible) {
+        const pos = rainSystem.geometry.attributes.position.array;
+        for (let i = 1; i < pos.length; i += 3) {
+          pos[i] -= 22 * dt;
+          if (pos[i] < 0) pos[i] = 24;
+        }
+        rainSystem.geometry.attributes.position.needsUpdate = true;
+      }
+
+      drawAudioVisualizer(minDist);
+      drawMinimap();
+      renderer.render(scene, camera);
+
+      // Render Dedicated 3D Product Studio when Product Detail Modal is visible
+      if (studioRenderer && !document.getElementById('product-detail-modal').classList.contains('hidden') && !document.getElementById('pd-3d-stage').classList.contains('hidden')) {
+        if (studioAutoRotate && !studioDragging) studioRotY += 0.55 * dt;
+        studioCamera.position.set(
+          Math.sin(studioRotY) * Math.cos(studioRotX) * studioCamDist,
+          0.55 + Math.sin(studioRotX) * studioCamDist,
+          Math.cos(studioRotY) * Math.cos(studioRotX) * studioCamDist
+        );
+        studioCamera.lookAt(0, 0.42, 0);
+        studioRenderer.render(studioScene, studioCamera);
+      }
+    }
+
+    function drawMinimap() {
+      const c = document.getElementById('minimap-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#E7E5E4';
+      ctx.fillRect(w / 2 - 18, 4, 36, h - 8);
+      const mapZ = (z) => 10 + ((z + 68) / 76) * (h - 18);
+      const mapX = (x) => w / 2 + (x / 9) * (w / 2 - 12);
+
+      boothEntries.forEach((b) => {
+        const bx = b.data.side === 'left' ? w / 2 - 31 : w / 2 + 21;
+        ctx.fillStyle = nearestBooth && nearestBooth.id === b.data.id ? '#15803D' : b.data.awningColor;
+        ctx.fillRect(bx, mapZ(b.data.z) - 4, 10, 8);
+      });
+      const ax = mapX(player.x), ay = mapZ(player.z);
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath(); ctx.arc(ax, ay, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // =========================================================================
+    // 11. BOOTH CATALOG -> DIRECT PRODUCT DETAIL -> CHAT / CHECKOUT / SAVE
+    // =========================================================================
+    function interactWithNearestBooth() {
+      if (nearestBooth) openBoothCatalog(nearestBooth);
+    }
+
+    function openBoothCatalog(booth) {
+      activeBooth = booth;
+      playChime(523.25, 0.11);
+
+      document.getElementById('cat-booth-badge').textContent = `BOOTH #${booth.number}`;
+      document.getElementById('cat-booth-name').textContent = booth.name;
+      document.getElementById('cat-seller-avatar').textContent = booth.seller.initials;
+      document.getElementById('cat-seller-name').textContent = `${booth.seller.name} (${booth.seller.handle})`;
+      document.getElementById('cat-seller-meta').textContent = `★ ${booth.seller.rating} • ${booth.seller.deals} completed campus deals • Taylor's Subang`;
+      document.getElementById('cat-item-count').textContent = `${booth.products.length} items`;
+
+      const grid = document.getElementById('cat-products-grid');
+      grid.innerHTML = '';
+      booth.products.forEach((prod) => {
+        const photoUrl = prod.photoUrl || prod.customPhoto || PHOTO_BY_MODEL[prod.modelType] || '';
+        const fallback = makeFallbackPhotoDataURL(prod.title, prod.category);
+        const card = document.createElement('button');
+        card.className = 'text-left bg-white border border-[#E5E0D8] hover:border-[#1C1B19] rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition flex flex-col cursor-pointer';
+        card.onclick = () => openProductDetail(prod, booth);
+        card.innerHTML = `
+          <div class="relative h-32 w-full bg-stone-100 overflow-hidden">
+            <img src="${photoUrl}" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.src='${fallback}'" alt="${prod.title}" class="w-full h-full object-cover" />
+            <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-[#1C1B19]/85 text-white text-[10px] font-bold">✦ 3D View</span>
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="text-xs font-bold text-[#1C1B19] line-clamp-1">${prod.title}</div>
+              <div class="text-[10px] text-stone-500 mt-0.5">${prod.category} • ${prod.condition}</div>
+            </div>
+            <div class="mt-2 flex items-center justify-between">
+              <span class="text-sm font-extrabold text-[#1C1B19]">RM ${prod.price}</span>
+              <span class="text-[10px] font-semibold text-[#15803D]">Inspect →</span>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      document.getElementById('booth-catalog-modal').classList.remove('hidden');
+    }
+
+    function closeBoothCatalog() {
+      document.getElementById('booth-catalog-modal').classList.add('hidden');
+    }
+
+    function openProductDetail(product, booth) {
+      activeProduct = product;
+      activeBooth = booth;
+      activeOfferPrice = product.price;
+      playChime(659.25, 0.12);
+
+      document.getElementById('pd-title').textContent = product.title;
+      document.getElementById('pd-subtitle').textContent = `${booth.name} • ${product.category} • ${product.condition}`;
+      document.getElementById('pd-price').textContent = `RM ${product.price}`;
+      document.getElementById('pd-condition').textContent = product.condition;
+      document.getElementById('pd-desc').textContent = product.desc;
+      document.getElementById('pd-age').textContent = `Age: ${product.age || '6 mos'}`;
+      document.getElementById('pd-ai-range').textContent = product.range;
+      document.getElementById('pd-ai-notes').textContent = product.aiNotes;
+
+      document.getElementById('pd-seller-init').textContent = booth.seller.initials;
+      document.getElementById('pd-seller-name').textContent = booth.seller.name;
+      document.getElementById('pd-seller-meta').textContent = `${booth.seller.handle} • ★ ${booth.seller.rating} (${booth.seller.deals} deals)`;
+
+      const img = document.getElementById('pd-photo-img');
+      const fallback = makeFallbackPhotoDataURL(product.title, product.category);
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = () => { img.onerror = null; img.src = fallback; };
+      img.src = product.photoUrl || product.customPhoto || PHOTO_BY_MODEL[product.modelType] || fallback;
+
+      updateProductSaveBtn();
+      document.getElementById('product-detail-modal').classList.remove('hidden');
+      switchProductVisualMode('3d');
+      loadProductIntoStudio(product.modelType);
+    }
+
+    function closeProductDetail() {
+      document.getElementById('product-detail-modal').classList.add('hidden');
+    }
+
+    function backToBoothCatalog() {
+      closeProductDetail();
+      if (activeBooth) openBoothCatalog(activeBooth);
+    }
+
+    function switchProductVisualMode(mode) {
+      const is3d = mode === '3d';
+      document.getElementById('pd-3d-stage').classList.toggle('hidden', !is3d);
+      document.getElementById('pd-photo-stage').classList.toggle('hidden', is3d);
+      document.getElementById('pd-tab-3d').className = is3d
+        ? 'px-3.5 py-1.5 min-h-[34px] rounded-xl bg-[#1C1B19] text-white text-xs font-semibold transition cursor-pointer'
+        : 'px-3.5 py-1.5 min-h-[34px] rounded-xl text-stone-600 hover:bg-stone-100 text-xs font-semibold transition cursor-pointer';
+      document.getElementById('pd-tab-photo').className = !is3d
+        ? 'px-3.5 py-1.5 min-h-[34px] rounded-xl bg-[#1C1B19] text-white text-xs font-semibold transition cursor-pointer'
+        : 'px-3.5 py-1.5 min-h-[34px] rounded-xl text-stone-600 hover:bg-stone-100 text-xs font-semibold transition cursor-pointer';
+      if (is3d) setTimeout(resizeStudioRenderer, 30);
+    }
+
+    // Chat & Offer
+    function openSellerDirectChat() {
+      if (!activeBooth) return;
+      activeProduct = activeBooth.products[0];
+      openChatOfferModal();
+    }
+
+    function openChatOfferModal() {
+      if (!activeProduct || !activeBooth) return;
+      if (!chatLogsByProduct[activeProduct.id]) {
+        chatLogsByProduct[activeProduct.id] = [
+          { sender: 'seller', text: `Hi! Thanks for checking out my ${activeProduct.title}. Happy to answer questions or meet at Taylor's Syopz!` }
+        ];
+      }
+      document.getElementById('chat-header-title').textContent = `Chat with ${activeBooth.seller.name} (${activeBooth.seller.handle})`;
+      document.getElementById('chat-header-sub').textContent = `${activeProduct.title} • Listed RM ${activeProduct.price}`;
+      document.getElementById('chat-ai-range').textContent = `Fair Range: ${activeProduct.range}`;
+      document.getElementById('offer-amount-input').value = '';
+      renderChatMessages();
+      document.getElementById('chat-modal').classList.remove('hidden');
+    }
+
+    function closeChatModal() { document.getElementById('chat-modal').classList.add('hidden'); }
+
+    function renderChatMessages() {
+      const box = document.getElementById('chat-messages-box');
+      box.innerHTML = '';
+      (chatLogsByProduct[activeProduct.id] || []).forEach((m) => {
+        const isBuyer = m.sender === 'buyer';
+        const div = document.createElement('div');
+        div.className = `flex ${isBuyer ? 'justify-end' : 'justify-start'}`;
+        div.innerHTML = `<div class="max-w-[80%] px-3.5 py-2 rounded-2xl ${isBuyer ? 'bg-[#1C1B19] text-white' : 'bg-[#F5F2EC] text-[#1C1B19] border border-[#E5E0D8]'}">${m.text}</div>`;
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      const inp = document.getElementById('chat-text-input');
+      const txt = inp.value.trim();
+      if (!txt || !activeProduct) return;
+      chatLogsByProduct[activeProduct.id].push({ sender: 'buyer', text: txt });
+      inp.value = '';
+      renderChatMessages();
+      playChime(659.25, 0.08);
+      setTimeout(() => {
+        chatLogsByProduct[activeProduct.id].push({ sender: 'seller', text: `Sure thing! It's in ${activeProduct.condition} condition. Let me know when you'd like to meet on campus.` });
+        renderChatMessages();
+      }, 600);
+    }
+
+    function submitPriceOffer() {
+      const val = parseFloat(document.getElementById('offer-amount-input').value);
+      if (isNaN(val) || val <= 0) { showToast('Enter a valid offer in RM.'); return; }
+      chatLogsByProduct[activeProduct.id].push({ sender: 'buyer', text: `💰 Formal Offer Sent: RM ${val}` });
+      renderChatMessages();
+      const floor = Math.round(activeProduct.price * 0.85);
+      setTimeout(() => {
+        if (val >= floor) {
+          activeOfferPrice = val;
+          chatLogsByProduct[activeProduct.id].push({ sender: 'seller', text: `✅ Accepted RM ${val}! You can proceed to Secure Checkout now.` });
+          playChime(783.99, 0.16);
+          showToast(`Offer RM ${val} accepted!`);
+        } else {
+          chatLogsByProduct[activeProduct.id].push({ sender: 'seller', text: `RM ${val} is a bit low — could we meet at RM ${floor}?` });
+        }
+        renderChatMessages();
+      }, 650);
+    }
+
+    // Checkout
+    function openCheckoutModal() {
+      if (!activeProduct || !activeBooth) return;
+      document.getElementById('co-item-title').textContent = activeProduct.title;
+      document.getElementById('co-seller-name').textContent = `Sold by ${activeBooth.seller.name} (${activeBooth.seller.handle})`;
+      document.getElementById('co-price').textContent = `RM ${activeOfferPrice || activeProduct.price}`;
+      document.getElementById('checkout-modal').classList.remove('hidden');
+    }
+    function closeCheckoutModal() { document.getElementById('checkout-modal').classList.add('hidden'); }
+    function confirmCheckout() {
+      playChime(880, 0.2);
+      showToast(`Order confirmed for RM ${activeOfferPrice || activeProduct.price}! Handover arranged.`);
+      closeCheckoutModal(); closeProductDetail(); closeBoothCatalog();
+    }
+
+    // Save / Share / Report
+    function toggleSaveActiveProduct() {
+      if (!activeProduct) return;
+      if (savedProductIds.has(activeProduct.id)) { savedProductIds.delete(activeProduct.id); showToast('Removed from Saved'); }
+      else { savedProductIds.add(activeProduct.id); playChime(698.46, 0.1); showToast('Saved to Campus Wishlist!'); }
+      document.getElementById('saved-count-badge').textContent = savedProductIds.size;
+      updateProductSaveBtn();
+    }
+    function updateProductSaveBtn() {
+      const btn = document.getElementById('pd-save-btn');
+      const saved = activeProduct && savedProductIds.has(activeProduct.id);
+      btn.textContent = saved ? '♥ Saved' : '♡ Save Item';
+      btn.className = saved
+        ? 'py-2.5 min-h-[44px] rounded-xl bg-rose-50 border border-rose-300 text-rose-700 text-xs font-bold transition cursor-pointer'
+        : 'py-2.5 min-h-[44px] rounded-xl bg-white hover:bg-stone-100 border border-[#E5E0D8] text-[#1C1B19] text-xs font-bold transition cursor-pointer';
+    }
+    function openShareModal() {
+      if (!activeProduct) return;
+      document.getElementById('share-link-input').value = `https://nexthand.taylors.edu.my/item/${activeProduct.id}`;
+      document.getElementById('share-modal').classList.remove('hidden');
+    }
+    function copyShareLink() {
+      const inp = document.getElementById('share-link-input');
+      inp.select(); document.execCommand('copy');
+      showToast('Listing link copied to clipboard!');
+      document.getElementById('share-modal').classList.add('hidden');
+    }
+    function openReportModal() { document.getElementById('report-modal').classList.remove('hidden'); }
+    function submitReportListing() {
+      document.getElementById('report-modal').classList.add('hidden');
+      showToast('Safety report submitted to NextHand Campus Trust Team.');
+    }
+
+    // =========================================================================
+    // 12. SEARCH DIRECTORY & SAVED DRAWER (PHONE-FRIENDLY TELEPORT)
+    // =========================================================================
+    function openDirectoryModal() {
+      document.getElementById('directory-modal').classList.remove('hidden');
+      renderDirectoryResults();
+    }
+    function closeDirectoryModal() { document.getElementById('directory-modal').classList.add('hidden'); }
+
+    function renderDirectoryResults() {
+      const q = document.getElementById('dir-search-input').value.trim().toLowerCase();
+      const list = document.getElementById('dir-results-list');
+      list.innerHTML = '';
+
+      boothsData.forEach((b) => {
+        const matched = b.products.filter((p) =>
+          !q || p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || b.name.toLowerCase().includes(q)
+        );
+        if (matched.length === 0) return;
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between pt-2 pb-1';
+        header.innerHTML = `
+          <span class="font-bold text-[#1C1B19]">Booth #${b.number}: ${b.name}</span>
+          <button onclick="teleportToBooth('${b.id}')" class="text-[11px] font-bold text-[#15803D] hover:underline cursor-pointer">Walk Here →</button>
+        `;
+        list.appendChild(header);
+
+        matched.forEach((p) => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 bg-white border border-[#E5E0D8] rounded-xl flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="font-semibold text-[#1C1B19] truncate">${p.title}</div>
+              <div class="text-[10px] text-stone-500">RM ${p.price} • ${p.condition}</div>
+            </div>
+            <button onclick="closeDirectoryModal(); openProductDetailById('${b.id}','${p.id}')"
+              class="px-3 py-1.5 rounded-lg bg-[#1C1B19] text-white text-[10px] font-semibold shrink-0 cursor-pointer">3D View</button>
+          `;
+          list.appendChild(row);
+        });
+      });
+    }
+
+    function openProductDetailById(boothId, prodId) {
+      const b = boothsData.find((x) => x.id === boothId);
+      const p = b && b.products.find((x) => x.id === prodId);
+      if (b && p) openProductDetail(p, b);
+    }
+
+    function teleportToBooth(boothId) {
+      const b = boothsData.find((x) => x.id === boothId);
+      if (!b) return;
+      closeDirectoryModal(); closeSavedDrawer();
+      player.x = b.side === 'left' ? -2.2 : 2.2;
+      player.z = b.z;
+      player.yaw = b.side === 'left' ? Math.PI / 2 : -Math.PI / 2;
+      camYawOffset = 0;
+      showToast(`Walked to Booth #${b.number}: ${b.name}`);
+    }
+
+    function openSavedDrawer() {
+      const cont = document.getElementById('saved-list-container');
+      cont.innerHTML = '';
+      if (savedProductIds.size === 0) {
+        cont.innerHTML = '<div class="p-6 text-center text-stone-500 bg-white rounded-2xl border border-[#E5E0D8]">No saved items yet. Tap any product to save it!</div>';
+      } else {
+        boothsData.forEach((b) => {
+          b.products.forEach((p) => {
+            if (!savedProductIds.has(p.id)) return;
+            const card = document.createElement('div');
+            card.className = 'p-3 bg-white border border-[#E5E0D8] rounded-2xl flex items-center justify-between gap-2';
+            card.innerHTML = `
+              <div class="min-w-0">
+                <div class="font-bold text-[#1C1B19] truncate">${p.title}</div>
+                <div class="text-[10px] text-stone-500">Booth #${b.number} • RM ${p.price}</div>
+              </div>
+              <button onclick="closeSavedDrawer(); openProductDetailById('${b.id}','${p.id}')"
+                class="px-3 py-1.5 rounded-xl bg-[#1C1B19] text-white text-[11px] font-semibold shrink-0 cursor-pointer">Open →</button>
+            `;
+            cont.appendChild(card);
+          });
+        });
+      }
+      document.getElementById('saved-modal').classList.remove('hidden');
+    }
+    function closeSavedDrawer() { document.getElementById('saved-modal').classList.add('hidden'); }
+
+    // =========================================================================
+    // 13. STRONG AI: MULTIMODAL CONDITION INSPECTOR & SMART LISTING GENERATOR
+    // =========================================================================
+    let aiUploadedDataURL = null;
+    let aiCanvasMetrics = null;
+    let aiActiveSample = null;
+
+    const AI_SAMPLES = {
+      desk_lamp: { title: 'Xiaomi LED Study Desk Lamp', model: 'desk_lamp', cond: 'Like New', price: 44, range: 'RM 38 – RM 48', desc: 'Adjustable LED desk lamp in great condition, ideal for dorm study.', check: '✓ Sharp focus & bright lighting verified. ⚠ Confirm if original power adapter is included.' },
+      monitor: { title: 'ASUS 24" IPS Coding Monitor', model: 'monitor', cond: 'Good', price: 255, range: 'RM 235 – RM 275', desc: '24-inch IPS Full HD monitor with clean display panel and HDMI cable.', check: '✓ Panel uniformity strong. ⚠ Mention if original box or DisplayPort cable is included.' },
+      acoustic_guitar: { title: 'Yamaha F310 Acoustic Guitar', model: 'acoustic_guitar', cond: 'Like New', price: 285, range: 'RM 265 – RM 310', desc: 'Well-maintained acoustic guitar with fresh strings and padded gig bag.', check: '✓ Body finish clean with minimal glare wear. ⚠ Note string age for buyers.' }
+    };
+
+    function openSellAIModal() {
+      if (boothsData.length >= 10) { showToast('All 10 prototype booths on the street are active!'); return; }
+      document.getElementById('sell-ai-modal').classList.remove('hidden');
+    }
+    function closeSellAIModal() { document.getElementById('sell-ai-modal').classList.add('hidden'); }
+
+    function handleAIImageUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        aiUploadedDataURL = ev.target.result;
+        aiActiveSample = null;
+        document.getElementById('ai-preview-container').innerHTML = `
+          <img src="${aiUploadedDataURL}" class="max-h-24 rounded-xl object-contain mb-1" />
+          <span class="text-[10px] font-semibold text-[#15803D]">Loaded: ${file.name}</span>
+        `;
+        // Inspect real image metrics via HTML5 Canvas (dimensions & brightness)
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = 64; c.height = 64;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, 64, 64);
+          const data = ctx.getImageData(0, 0, 64, 64).data;
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+          aiCanvasMetrics = { w: img.width, h: img.height, brightness: Math.round(sum / (64 * 64)) };
+        };
+        img.src = aiUploadedDataURL;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function loadAISample(key) {
+      aiActiveSample = AI_SAMPLES[key];
+      aiUploadedDataURL = PHOTO_BY_MODEL[key];
+      document.getElementById('ai-preview-container').innerHTML = `
+        <img src="${aiUploadedDataURL}" referrerpolicy="no-referrer" class="max-h-24 rounded-xl object-cover mb-1" />
+        <span class="text-[10px] font-bold text-[#1C1B19]">Sample: ${aiActiveSample.title}</span>
+      `;
+    }
+
+    async function runMultimodalAIAnalysis() {
+      const log = document.getElementById('ai-progress-log');
+      const pill = document.getElementById('ai-status-pill');
+      const notes = document.getElementById('ai-seller-notes').value.trim();
+      const apiUrl = document.getElementById('ai-api-url').value.trim();
+
+      log.classList.remove('hidden');
+      log.innerHTML = '<div>[1/3] Inspecting image resolution, lighting & surface cues...</div>';
+      pill.textContent = 'Analyzing...';
+
+      // Optional Live FastAPI / DeepSeek Call if user configured an endpoint
+      if (apiUrl) {
+        try {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notes, image: aiUploadedDataURL })
+          });
+          if (res.ok) {
+            const j = await res.json();
+            document.getElementById('ai-out-title').value = j.title || 'AI Inspected Item';
+            document.getElementById('ai-out-price').value = j.price || 50;
+            document.getElementById('ai-out-range').textContent = j.range || 'RM 45 – RM 60';
+            document.getElementById('ai-out-desc').value = j.description || notes;
+            pill.textContent = 'Live API Ready';
+            return;
+          }
+        } catch (_) {
+          log.innerHTML += '<div class="text-amber-300">[!] Endpoint unreachable — falling back to built-in analyzer...</div>';
+        }
+      }
+
+      setTimeout(() => {
+        const mInfo = aiCanvasMetrics ? `(${aiCanvasMetrics.w}×${aiCanvasMetrics.h}px, brightness ${aiCanvasMetrics.brightness}/255)` : '(studio verified)';
+        log.innerHTML += `<div>[2/3] Vision check complete ${mInfo}. Estimating depreciation...</div>`;
+      }, 320);
+
+      setTimeout(() => {
+        const base = aiActiveSample || {
+          title: notes ? `${notes.slice(0, 26)} (Student Item)` : 'Campus Study Desk Lamp',
+          model: 'desk_lamp', cond: 'Good', price: 48, range: 'RM 42 – RM 56',
+          desc: 'Clean second-hand campus item ready for Taylor’s Lakeside pickup.',
+          check: '✓ Photo clarity verified. ⚠ Please confirm any minor scratches or accessories.'
+        };
+        const extra = notes ? ` Seller note: "${notes}".` : '';
+        document.getElementById('ai-out-title').value = base.title;
+        document.getElementById('ai-out-model').value = base.model;
+        document.getElementById('ai-out-condition').value = base.cond;
+        document.getElementById('ai-out-checklist').textContent = base.check;
+        document.getElementById('ai-out-price').value = base.price;
+        document.getElementById('ai-out-range').textContent = base.range;
+        document.getElementById('ai-out-desc').value = `${base.desc}${extra} [Fair Price: ${base.range}]`;
+
+        log.innerHTML += '<div>[3/3] Draft & explainable fair-price range populated!</div>';
+        pill.textContent = 'AI Draft Ready';
+        pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] font-bold';
+        playChime(783.99, 0.14);
+      }, 720);
+    }
+
+    function publishNewBoothToStreet() {
+      const title = document.getElementById('ai-out-title').value.trim();
+      const price = parseFloat(document.getElementById('ai-out-price').value);
+      if (!title || isNaN(price) || price <= 0) { showToast('Run AI Analysis or enter a valid Title & Price first.'); return; }
+
+      const pad = reservedPads.find((p) => !p.occupied);
+      if (!pad) { showToast('Maximum 10 booths reached.'); return; }
+      pad.occupied = true;
+
+      const num = boothsData.length + 1;
+      const modelType = document.getElementById('ai-out-model').value;
+      const newBooth = {
+        id: `booth_${num}`, number: num, name: 'Your Pop-Up Stall', side: pad.side, z: pad.z,
+        awningColor: '#15803D', stripeColor: '#DCFCE7',
+        seller: { name: 'You (Demo)', handle: '@you_taylors', initials: 'YO', rating: '5.0', deals: 1, shirt: '#15803D' },
+        products: [
+          {
+            id: `p${num}_1`, title, modelType, category: 'Student Listing',
+            condition: document.getElementById('ai-out-condition').value,
+            price, range: document.getElementById('ai-out-range').textContent,
+            age: 'Verified', desc: document.getElementById('ai-out-desc').value,
+            aiNotes: document.getElementById('ai-out-checklist').textContent,
+            customPhoto: aiUploadedDataURL || PHOTO_BY_MODEL[modelType]
+          }
+        ]
+      };
+
+      boothsData.push(newBooth);
+      createNamedBooth(newBooth);
+      document.getElementById('booth-counter-label').textContent = `${boothsData.length}/10 Booths`;
+      closeSellAIModal();
+      teleportToBooth(newBooth.id);
+      playChime(880, 0.18);
+      showToast(`Published "${title}" to live Booth #${num}!`);
+    }
+
+    // =========================================================================
+    // 14. HELPERS & BOOTSTRAP
+    // =========================================================================
+    function toggleHelpModal() { document.getElementById('help-modal').classList.toggle('hidden'); }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    window.onload = function () {
+      initMainThreeScene();
+      animate();
+    };
+  </script>
+</body>
+</html>

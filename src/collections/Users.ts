@@ -64,6 +64,12 @@ export const Users: CollectionConfig = {
       access: { create: () => false, update: () => false },
     },
     {
+      name: 'university',
+      type: 'text',
+      maxLength: 100,
+      access: { create: () => false, update: () => false },
+    },
+    {
       name: 'accountStatus',
       type: 'select',
       options: ['active', 'suspended'],
@@ -82,6 +88,13 @@ export const Users: CollectionConfig = {
     },
     {
       name: 'reviewCount',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      access: { create: () => false, update: () => false },
+    },
+    {
+      name: 'completedTransactionCount',
       type: 'number',
       defaultValue: 0,
       min: 0,

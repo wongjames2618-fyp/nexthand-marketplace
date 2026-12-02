@@ -91,6 +91,8 @@ function toListingCard(
       rating: Number(seller?.rating) || 0,
       reviewCount: Number(seller?.reviewCount) || 0,
       verificationStatus: String(seller?.verificationStatus ?? 'unverified'),
+      university: String(seller?.university ?? ''),
+      completedTransactionCount: Number(seller?.completedTransactionCount) || 0,
       sellerName: String(sellerProfile?.sellerName ?? seller?.displayName ?? 'NextHand seller'),
       experience: String(sellerProfile?.experience ?? 'legacy'),
       yearsSelling: Number(sellerProfile?.yearsSelling) || 0,
@@ -256,6 +258,10 @@ export default async function HomePage() {
         location: displayLocation(user.location),
         bio: user.bio ?? '',
         verificationStatus: user.verificationStatus ?? 'unverified',
+        university: user.university ?? '',
+        rating: user.rating ?? 0,
+        reviewCount: user.reviewCount ?? 0,
+        completedTransactionCount: user.completedTransactionCount ?? 0,
         paymentMethods: user.paymentMethods ?? ['card', 'cash'],
       }
     : null

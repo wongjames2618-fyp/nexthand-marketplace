@@ -230,9 +230,11 @@ export interface User {
   verificationStatus?: ('unverified' | 'pending' | 'verified') | null;
   verificationMethod?: ('email' | 'phone' | 'identity') | null;
   verifiedAt?: string | null;
+  university?: string | null;
   accountStatus: 'active' | 'suspended';
   rating?: number | null;
   reviewCount?: number | null;
+  completedTransactionCount?: number | null;
   createdBy?:
     | ({
         relationTo: 'admins';
@@ -966,9 +968,11 @@ export interface UsersSelect<T extends boolean = true> {
   verificationStatus?: T;
   verificationMethod?: T;
   verifiedAt?: T;
+  university?: T;
   accountStatus?: T;
   rating?: T;
   reviewCount?: T;
+  completedTransactionCount?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;

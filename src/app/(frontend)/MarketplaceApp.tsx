@@ -21,6 +21,7 @@ import {
   updateTransactionAction,
   updatePaymentMethodsAction,
   updateProfileAction,
+  verifyStudentAction,
   type ActionResult,
 } from './actions'
 
@@ -48,6 +49,8 @@ export type ListingCard = {
     rating: number
     reviewCount: number
     verificationStatus: string
+    university: string
+    completedTransactionCount: number
     sellerName: string
     experience: string
     yearsSelling: number
@@ -65,6 +68,10 @@ export type AppUser = {
   location: string
   bio: string
   verificationStatus: string
+  university: string
+  rating: number
+  reviewCount: number
+  completedTransactionCount: number
   paymentMethods: string[]
 }
 
@@ -308,6 +315,25 @@ function EmptyImage({ title }: { title: string }) {
     <div className="grid h-full w-full place-items-center bg-[#e9e1d5] text-sm font-semibold text-[#52705e]">
       {title}
     </div>
+  )
+}
+
+function StudentVerifiedBadge({
+  university,
+  compact = false,
+}: {
+  university: string
+  compact?: boolean
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full bg-emerald-100 font-extrabold text-emerald-800 ${
+        compact ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[9px]'
+      }`}
+    >
+      <Icon name="spark" className={compact ? 'size-3' : 'size-3.5'} />
+      Student verified{university ? ` · ${university}` : ''}
+    </span>
   )
 }
 
@@ -934,7 +960,12 @@ export default function MarketplaceApp({
                         <span className="grid size-8 place-items-center rounded-full bg-[#d8704b] text-xs">
                           {listing.seller.displayName.slice(0, 1)}
                         </span>
-                        @{listing.seller.username}
+                        <span className="flex flex-col items-start gap-1">
+                          <span>@{listing.seller.username}</span>
+                          {listing.seller.verificationStatus === 'verified' && (
+                            <StudentVerifiedBadge compact university={listing.seller.university} />
+                          )}
+                        </span>
                         <Icon name="chevron" className="size-4" />
                       </button>
                     </div>
@@ -1349,22 +1380,28 @@ export default function MarketplaceApp({
                   <p className="text-[10px] text-[#718078]">
                     @{selected.seller.username} · {selected.seller.location}
                   </p>
+                  {selected.seller.verificationStatus === 'verified' && (
+                    <span className="mt-2 inline-flex">
+                      <StudentVerifiedBadge compact university={selected.seller.university} />
+                    </span>
+                  )}
                 </div>
                 <span className="text-xs font-bold">
                   {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
                 </span>
               </button>
-              <div className="mt-3 flex items-center gap-2 text-[10px] font-bold">
-                <span
-                  className={`size-2 rounded-full ${
-                    selected.seller.verificationStatus === 'verified'
-                      ? 'bg-emerald-500'
-                      : 'bg-[#efb856]'
-                  }`}
-                />
-                {selected.seller.verificationStatus === 'verified'
-                  ? 'Verified seller'
-                  : 'Verification not completed'}
+              <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-bold">
+                <span className="rounded-full bg-[#f4efe5] px-2.5 py-1.5">
+                  {selected.seller.reviewCount} reviews
+                </span>
+                <span className="rounded-full bg-[#f4efe5] px-2.5 py-1.5">
+                  {selected.seller.completedTransactionCount} completed transactions
+                </span>
+                {selected.seller.verificationStatus !== 'verified' && (
+                  <span className="rounded-full bg-[#efb856]/25 px-2.5 py-1.5 text-[#8a5a0a]">
+                    Student status not verified
+                  </span>
+                )}
               </div>
               <div className="mt-5 grid grid-cols-3 gap-2">
                 <button
@@ -1478,6 +1515,11 @@ export default function MarketplaceApp({
               <div>
                 <h2 className="font-serif text-3xl">{viewSeller.sellerName}</h2>
                 <p className="mt-1 text-xs text-[#718078]">@{viewSeller.username}</p>
+                {viewSeller.verificationStatus === 'verified' && (
+                  <span className="mt-2 inline-flex">
+                    <StudentVerifiedBadge university={viewSeller.university} />
+                  </span>
+                )}
               </div>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-3">
@@ -1515,18 +1557,22 @@ export default function MarketplaceApp({
               </div>
               <div className="mt-3 flex items-center justify-between text-xs">
                 <span className="text-[#718078]">Reviews</span>
-                <strong>{viewSeller.reviewCount} completed transaction reviews</strong>
+                <strong>{viewSeller.reviewCount} reviews</strong>
               </div>
               <div className="mt-3 flex items-center justify-between text-xs">
-                <span className="text-[#718078]">Account status</span>
+                <span className="text-[#718078]">Completed transactions</span>
+                <strong>{viewSeller.completedTransactionCount}</strong>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-xs">
+                <span className="text-[#718078]">Student status</span>
                 <strong>
-                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Seller approved'}
+                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
                 </strong>
               </div>
               {viewSeller.verificationStatus === 'verified' && (
                 <div className="mt-3 flex items-center justify-between text-xs">
                   <span className="text-[#718078]">University</span>
-                  <strong>Taylor&apos;s University</strong>
+                  <strong>{viewSeller.university || 'University affiliation verified'}</strong>
                 </div>
               )}
             </div>
@@ -1556,7 +1602,9 @@ export default function MarketplaceApp({
               </div>
             )}
             <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-[10px] leading-5 text-emerald-800">
-              Private proof documents and identity details are never shown publicly.
+              Student verification, ratings, reviews, and transaction history provide additional
+              context, but they do not guarantee that an account is trustworthy. Private proof
+              documents are never shown publicly.
             </p>
             <button
               className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
@@ -2301,28 +2349,25 @@ export default function MarketplaceApp({
                 <p className="text-xs text-[#718078]">
                   @{currentUser.username} · {currentUser.location || 'Add your location'}
                 </p>
-                <button
-                  className={`mt-2 inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[9px] font-bold ${
-                    prototypeVerified
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-[#efb856]/25 text-[#8a5a0a]'
-                  }`}
-                  onClick={() => setPanel('verify')}
-                >
-                  <span
-                    className={`size-1.5 rounded-full ${
-                      prototypeVerified ? 'bg-emerald-500' : 'bg-[#efb856]'
-                    }`}
-                  />
-                  {prototypeVerified ? 'Identity verified' : 'Not verified — start prototype check'}
-                </button>
+                {prototypeVerified ? (
+                  <button className="mt-2" onClick={() => setPanel('verify')}>
+                    <StudentVerifiedBadge university={currentUser.university} />
+                  </button>
+                ) : (
+                  <button
+                    className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#efb856]/25 px-2.5 py-1 text-[9px] font-bold text-[#8a5a0a]"
+                    onClick={() => setPanel('verify')}
+                  >
+                    <span className="size-1.5 rounded-full bg-[#efb856]" />
+                    Not verified — start student check
+                  </button>
+                )}
                 {prototypeVerified && (
                   <p className="mt-2 text-[10px] font-semibold text-[#52705e]">
-                    Taylor&apos;s University student ·{' '}
-                    {
-                      transactions.filter((transaction) => transaction.status === 'completed')
-                        .length
-                    }{' '}
+                    {currentUser.rating
+                      ? `${currentUser.rating.toFixed(1)} / 5 rating`
+                      : 'No rating'}{' '}
+                    · {currentUser.reviewCount} reviews · {currentUser.completedTransactionCount}{' '}
                     completed transactions
                   </p>
                 )}
@@ -2939,8 +2984,8 @@ export default function MarketplaceApp({
               <>
                 <h2 className="mt-4 font-serif text-4xl">Build trust with buyers.</h2>
                 <p className="mt-3 text-sm leading-7 text-[#52705e]">
-                  This prototype demonstrates a supported student-status and identity-check flow. No
-                  document is uploaded or retained.
+                  This prototype demonstrates a supported Taylor&apos;s University student-status
+                  check. No document is uploaded or retained.
                 </p>
                 <div className="mt-6 grid gap-3">
                   {[
@@ -2963,16 +3008,24 @@ export default function MarketplaceApp({
                   <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
                 </label>
                 <button
+                  disabled={isPending}
                   className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white"
                   onClick={() => {
                     setVerificationStep('checking')
-                    window.setTimeout(() => {
-                      setVerificationStep('verified')
-                      setPrototypeVerified(true)
-                    }, 1400)
+                    startTransition(async () => {
+                      const result = await verifyStudentAction()
+                      if (result.ok && result.user) {
+                        setCurrentUser(result.user)
+                        setPrototypeVerified(true)
+                        setVerificationStep('verified')
+                      } else {
+                        setVerificationStep('intro')
+                      }
+                      finish(result)
+                    })
                   }}
                 >
-                  Run prototype verification
+                  {isPending ? 'Checking student status…' : 'Run prototype verification'}
                 </button>
               </>
             )}
@@ -2997,8 +3050,13 @@ export default function MarketplaceApp({
                   </span>
                   <h2 className="mt-5 font-serif text-4xl">Verification complete.</h2>
                   <p className="mt-3 text-sm text-[#52705e]">
-                    Your profile now displays a student verification badge, Taylor&apos;s University
-                    affiliation, reviews, and completed-transaction reliability.
+                    Your profile now displays a student verification badge,{' '}
+                    {currentUser.university || "Taylor's University"} affiliation, reviews, and
+                    completed-transaction reliability.
+                  </p>
+                  <p className="mx-auto mt-3 max-w-sm text-[10px] leading-5 text-[#718078]">
+                    This reliability information helps others evaluate your account, but it is not a
+                    guarantee of trustworthiness.
                   </p>
                   <button
                     className="mt-6 rounded-xl bg-[#18392f] px-5 py-3 text-xs font-bold text-white"

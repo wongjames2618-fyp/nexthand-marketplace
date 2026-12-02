@@ -16,6 +16,10 @@ export type ActionResult = {
     location: string
     bio: string
     verificationStatus: string
+    university: string
+    rating: number
+    reviewCount: number
+    completedTransactionCount: number
     paymentMethods: string[]
   }
 }
@@ -27,6 +31,10 @@ function actionUser(user: {
   location?: string | null
   bio?: string | null
   verificationStatus?: string | null
+  university?: string | null
+  rating?: number | null
+  reviewCount?: number | null
+  completedTransactionCount?: number | null
   paymentMethods?: Array<string> | null
 }) {
   return {
@@ -36,6 +44,10 @@ function actionUser(user: {
     location: user.location ?? '',
     bio: user.bio ?? '',
     verificationStatus: user.verificationStatus ?? 'unverified',
+    university: user.university ?? '',
+    rating: user.rating ?? 0,
+    reviewCount: user.reviewCount ?? 0,
+    completedTransactionCount: user.completedTransactionCount ?? 0,
     paymentMethods: user.paymentMethods ?? ['card', 'cash'],
   }
 }
@@ -680,6 +692,31 @@ export async function updateProfileAction(formData: FormData): Promise<ActionRes
     return { ok: true, message: 'Profile updated.' }
   } catch {
     return { ok: false, message: 'Unable to update your profile.' }
+  }
+}
+
+export async function verifyStudentAction(): Promise<ActionResult> {
+  const user = await prototypeUser()
+  try {
+    const payload = await getPayload({ config })
+    const updated = await payload.update({
+      collection: 'users',
+      id: user.id,
+      overrideAccess: true,
+      data: {
+        verificationStatus: 'verified',
+        verificationMethod: 'email',
+        verifiedAt: new Date().toISOString(),
+        university: "Taylor's University",
+      },
+    })
+    return {
+      ok: true,
+      message: "Student status verified for Taylor's University.",
+      user: actionUser(updated),
+    }
+  } catch {
+    return { ok: false, message: 'Unable to complete student verification.' }
   }
 }
 

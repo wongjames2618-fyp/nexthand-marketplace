@@ -83,6 +83,47 @@ const syncListingSaleStatus: CollectionAfterChangeHook = async ({
   return doc
 }
 
+const syncCompletedTransactionCounts: CollectionAfterChangeHook = async ({
+  doc,
+  operation,
+  previousDoc,
+  req,
+}) => {
+  if (
+    operation !== 'update' ||
+    (doc.status === 'completed') === (previousDoc?.status === 'completed')
+  ) {
+    return doc
+  }
+
+  const userIDs = [...new Set([relationID(doc.buyer), relationID(doc.seller)].filter(Boolean))]
+  await Promise.all(
+    userIDs.map(async (userID) => {
+      const { totalDocs } = await req.payload.count({
+        collection: 'transactions',
+        overrideAccess: true,
+        req,
+        where: {
+          and: [
+            { status: { equals: 'completed' } },
+            {
+              or: [{ buyer: { equals: userID } }, { seller: { equals: userID } }],
+            },
+          ],
+        },
+      })
+      await req.payload.update({
+        collection: 'users',
+        id: userID,
+        overrideAccess: true,
+        req,
+        data: { completedTransactionCount: totalDocs },
+      })
+    }),
+  )
+  return doc
+}
+
 const approvedSeller: Access = async ({ req }) => {
   if (!isAppUser(req.user)) return false
   const profile = await req.payload.find({
@@ -598,7 +639,7 @@ export const Transactions: CollectionConfig = {
     delete: () => false,
   },
   hooks: {
-    afterChange: [syncListingSaleStatus],
+    afterChange: [syncListingSaleStatus, syncCompletedTransactionCounts],
     beforeValidate: [
       async ({ data, operation, req }) => {
         if (!data || operation !== 'create' || !isAppUser(req.user)) return data

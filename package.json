@@ -20,6 +20,8 @@
     "@payloadcms/richtext-lexical": "4.0.0-beta.4",
     "@payloadcms/translations": "4.0.0-beta.4",
     "@payloadcms/ui": "4.0.0-beta.4",
+    "@tensorflow-models/mobilenet": "^2.1.1",
+    "@tensorflow/tfjs": "^4.22.0",
     "graphql": "^16.8.1",
     "html-react-parser": "^5.2.10",
     "monaco-editor": "0.55.1",

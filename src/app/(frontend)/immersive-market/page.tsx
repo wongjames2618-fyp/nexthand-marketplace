@@ -2,12 +2,12 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 export const metadata: Metadata = {
-  title: '3D Campus Market | NextHand',
+  title: 'Market World | NextHand Malaysia',
   description:
-    'Explore the NextHand 3D campus market street, interactive product previews, and AI listing prototype.',
+    'Explore NextHand Market World across Malaysia with interactive product previews and live marketplace listings.',
 }
 
-export default function CampusMarketPage() {
+export default function ImmersiveMarketPage() {
   return (
     <main className="relative h-svh overflow-hidden bg-[#18392f]">
       <Link
@@ -18,8 +18,8 @@ export default function CampusMarketPage() {
       </Link>
       <iframe
         className="h-full w-full border-0"
-        src="/nexthand-3d-campus-market.html"
-        title="NextHand 3D campus market street"
+        src="/nexthand-market-world.html"
+        title="NextHand Market World Malaysia"
         allow="autoplay; clipboard-write"
       />
     </main>

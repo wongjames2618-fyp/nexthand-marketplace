@@ -158,6 +158,7 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
   const location = text(formData, 'location', 100)
   const category = text(formData, 'category', 30)
   const condition = text(formData, 'condition', 30)
+  const brand = text(formData, 'brand', 80)
   const price = Number(formData.get('price'))
   const originalPrice = Number(formData.get('originalPrice')) || undefined
   const productAgeMonths = Number(formData.get('productAgeMonths')) || undefined
@@ -224,6 +225,7 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
           | 'kids'
           | 'other',
         condition: condition as 'new' | 'like-new' | 'good' | 'fair',
+        brand: brand || undefined,
         price,
         originalPrice,
         productAgeMonths,

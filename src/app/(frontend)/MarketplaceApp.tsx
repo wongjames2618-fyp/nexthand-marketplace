@@ -374,8 +374,19 @@ export default function MarketplaceApp({
   const [aiSuggestion, setAiSuggestion] = useState<{
     title: string
     category: string
+    condition: string
     description: string
+    brand: string
+    missingDetails: string[]
+    priceLow: number
+    priceHigh: number
+    priceReason: string
+    confidence: number
+    visualLabels: Array<{ className: string; probability: number }>
+    source: 'deepseek' | 'local-fallback'
+    warning: string
   } | null>(null)
+  const [aiError, setAiError] = useState('')
   const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
   const [chatMessages, setChatMessages] = useState([
     { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
@@ -610,44 +621,86 @@ export default function MarketplaceApp({
     )
   }
 
-  function analyzePrototypePhotos(files: FileList | null) {
-    if (!files?.length) return
+  async function analyzeListingPhoto(files: FileList | null, form: HTMLFormElement | null) {
+    const file = files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+      setAiError('Choose an image smaller than 10 MB.')
+      return
+    }
     setAiAnalyzing(true)
     setAiSuggestion(null)
-    window.setTimeout(() => {
-      const filename = files[0].name.toLowerCase()
-      const suggestion = filename.includes('camera')
-        ? {
-            title: 'Vintage film camera',
-            category: 'tech',
-            description:
-              'Pre-loved film camera in good cosmetic condition. Controls move smoothly; buyers are welcome to ask for additional test details.',
+    setAiError('')
+
+    try {
+      const [{ default: mobilenet }, tf] = await Promise.all([
+        import('@tensorflow-models/mobilenet'),
+        import('@tensorflow/tfjs'),
+      ])
+      await tf.ready()
+      const image = new window.Image()
+      const objectURL = URL.createObjectURL(file)
+      image.src = objectURL
+      await image.decode()
+      const model = await mobilenet.load({ version: 2, alpha: 0.5 })
+      const visualLabels = await model.classify(image, 6)
+      URL.revokeObjectURL(objectURL)
+
+      const formValues = form ? new FormData(form) : null
+      const sellerNotes = [
+        String(formValues?.get('title') ?? ''),
+        String(formValues?.get('description') ?? ''),
+      ]
+        .filter(Boolean)
+        .join('. ')
+      const data = new FormData()
+      data.append('visualLabels', JSON.stringify(visualLabels))
+      data.append(
+        'imageMeta',
+        `${file.name}; ${image.naturalWidth}×${image.naturalHeight}px; ${Math.round(file.size / 1024)} KB`,
+      )
+      data.append('sellerNotes', sellerNotes)
+      const response = await fetch('/api/ai/analyze-listing', { method: 'POST', body: data })
+      const result = (await response.json()) as
+        | {
+            title: string
+            category: string
+            condition: string
+            description: string
+            brand: string
+            missingDetails: string[]
+            priceLow: number
+            priceHigh: number
+            priceReason: string
+            confidence: number
+            visualLabels: Array<{ className: string; probability: number }>
+            source: 'deepseek' | 'local-fallback'
+            warning: string
           }
-        : filename.includes('chair') || filename.includes('table')
-          ? {
-              title: 'Mid-century accent chair',
-              category: 'home',
-              description:
-                'Characterful pre-loved furniture piece with light signs of use. Structurally sound and ready for a new space.',
-            }
-          : {
-              title: 'Pre-loved everyday essential',
-              category: 'fashion',
-              description:
-                'Gently used item in good condition with normal signs of wear. Clean, well cared for, and ready for its next owner.',
-            }
-      setAiSuggestion(suggestion)
+        | { error: string }
+      if (!response.ok || 'error' in result) {
+        throw new Error('error' in result ? result.error : 'AI analysis failed.')
+      }
+      setAiSuggestion(result)
+      setSuggestion({ low: result.priceLow, high: result.priceHigh })
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : 'AI analysis failed. Please try again.')
+    } finally {
       setAiAnalyzing(false)
-    }, 1100)
+    }
   }
 
   function applyAISuggestion() {
     if (!aiSuggestion) return
     const title = document.getElementById('listing-title') as HTMLInputElement | null
     const category = document.getElementById('listing-category') as HTMLSelectElement | null
+    const condition = document.getElementById('listing-condition') as HTMLSelectElement | null
+    const brand = document.getElementById('listing-brand') as HTMLInputElement | null
     const description = document.getElementById('listing-description') as HTMLTextAreaElement | null
     if (title) title.value = aiSuggestion.title
     if (category) category.value = aiSuggestion.category
+    if (condition) condition.value = aiSuggestion.condition
+    if (brand) brand.value = aiSuggestion.brand
     if (description) description.value = aiSuggestion.description
     const form = title?.form
     if (form) updateSuggestionFromForm(form)
@@ -760,11 +813,11 @@ export default function MarketplaceApp({
 
           <Link
             className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] text-xs font-bold text-[#18392f] lg:w-auto lg:px-3"
-            href="/campus-market"
-            aria-label="Open 3D campus market"
+            href="/immersive-market"
+            aria-label="Open immersive Malaysia marketplace"
           >
             <Icon name="map" className="size-4" />
-            <span className="hidden lg:inline">3D campus</span>
+            <span className="hidden lg:inline">Market World</span>
           </Link>
 
           <button
@@ -989,6 +1042,9 @@ export default function MarketplaceApp({
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-[9px] font-bold uppercase tracking-wider">
+              <span className="rounded-full bg-emerald-400 px-3 py-1.5 text-[#18392f]">
+                ✓ Optimization complete
+              </span>
               {['Budget', 'Distance', 'Quality', 'Trust'].map((factor) => (
                 <span className="rounded-full bg-white/10 px-3 py-1.5" key={factor}>
                   {factor}
@@ -2004,6 +2060,7 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Condition
                   <select
+                    id="listing-condition"
                     name="condition"
                     defaultValue={editing?.condition ?? 'good'}
                     onChange={(event) => updateSuggestionFromForm(event.currentTarget.form!)}
@@ -2019,6 +2076,15 @@ export default function MarketplaceApp({
                   </select>
                 </label>
               </div>
+              <label className="grid gap-1.5 text-xs font-bold">
+                Brand
+                <input
+                  id="listing-brand"
+                  name="brand"
+                  className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm outline-none"
+                  placeholder="Optional brand"
+                />
+              </label>
               <div className="grid grid-cols-3 gap-3">
                 <label className="grid gap-1.5 text-xs font-bold">
                   Original price
@@ -2102,23 +2168,31 @@ export default function MarketplaceApp({
                     accept="image/*"
                     multiple
                     required
-                    onChange={(event) => analyzePrototypePhotos(event.target.files)}
+                    onChange={(event) =>
+                      void analyzeListingPhoto(event.target.files, event.currentTarget.form)
+                    }
                   />
                 </label>
               )}
-              {!editing && (aiAnalyzing || aiSuggestion) && (
+              {!editing && (aiAnalyzing || aiSuggestion || aiError) && (
                 <div className="rounded-xl border border-[#d8704b]/25 bg-[#d8704b]/8 p-4">
                   <div className="flex items-center gap-2">
                     <Icon name="spark" className="size-4 text-[#d8704b]" />
-                    <p className="text-xs font-extrabold">AI-assisted listing prototype</p>
+                    <p className="text-xs font-extrabold">DeepSeek-assisted listing analysis</p>
                     <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
-                      simulated
+                      {aiSuggestion?.source === 'deepseek'
+                        ? 'DeepSeek + local vision'
+                        : aiSuggestion?.source === 'local-fallback'
+                          ? 'local vision fallback'
+                          : 'secure pipeline'}
                     </span>
                   </div>
                   {aiAnalyzing ? (
                     <p className="mt-3 text-xs text-[#52705e]">
-                      Analyzing visual clues, category, and likely item details…
+                      Securely analysing visual clues, category, condition, and likely item details…
                     </p>
+                  ) : aiError ? (
+                    <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">{aiError}</p>
                   ) : (
                     aiSuggestion && (
                       <>
@@ -2131,7 +2205,45 @@ export default function MarketplaceApp({
                             <dt className="inline font-bold text-[#18392f]">Category: </dt>
                             <dd className="inline">{categoryLabels[aiSuggestion.category]}</dd>
                           </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Condition: </dt>
+                            <dd className="inline">
+                              {conditionLabels[aiSuggestion.condition] ?? aiSuggestion.condition}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Fair range: </dt>
+                            <dd className="inline">
+                              RM {aiSuggestion.priceLow}–RM {aiSuggestion.priceHigh}.{' '}
+                              {aiSuggestion.priceReason}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">
+                              Local vision detected:{' '}
+                            </dt>
+                            <dd className="inline">
+                              {aiSuggestion.visualLabels
+                                .slice(0, 3)
+                                .map(
+                                  (label) =>
+                                    `${label.className} ${Math.round(label.probability * 100)}%`,
+                                )
+                                .join(' · ')}
+                            </dd>
+                          </div>
                         </dl>
+                        {aiSuggestion.missingDetails.length > 0 && (
+                          <div className="mt-3 rounded-lg bg-[#efb856]/20 p-3 text-[10px] leading-5 text-[#6f4a0b]">
+                            <strong>Before publishing:</strong>{' '}
+                            {aiSuggestion.missingDetails.join(' · ')}
+                          </div>
+                        )}
+                        {aiSuggestion.warning && (
+                          <p className="mt-3 text-[10px] leading-5 text-[#8a5a0a]">
+                            {aiSuggestion.warning}
+                          </p>
+                        )}
                         <button
                           type="button"
                           className="mt-3 text-xs font-bold text-[#d8704b]"

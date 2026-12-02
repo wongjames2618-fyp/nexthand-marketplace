@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>NextHand — 3D Campus Market Street & AI Prototype</title>
+  <title>NextHand — Market World Malaysia & AI Prototype</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Font: Inter -->
@@ -12,6 +12,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- Real Three.js r128 Global Build -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- On-device image recognition; uploaded pixels remain in the browser -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
 
   <style>
     * {
@@ -102,9 +105,9 @@
       <div class="hidden md:block leading-tight pr-1">
         <div class="flex items-center gap-1.5">
           <span class="font-bold text-sm tracking-tight text-[#1C1B19]">NextHand</span>
-          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">Taylor's</span>
+          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">Malaysia</span>
         </div>
-        <div class="text-[10px] text-stone-500">3D Campus Market • SDG 12</div>
+        <div class="text-[10px] text-stone-500">Market World • Live CMS • SDG 12</div>
       </div>
 
       <button onclick="openDirectoryModal()"
@@ -266,7 +269,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span id="cat-booth-badge" class="px-2 py-0.5 rounded-lg bg-[#1C1B19] text-white text-[10px] font-bold">BOOTH #1</span>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] text-[10px] font-bold">✓ Taylor's Verified</span>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] text-[10px] font-bold">✓ Verified Seller</span>
           </div>
           <h2 id="cat-booth-name" class="font-extrabold text-base sm:text-lg text-[#1C1B19] truncate mt-0.5">Desk & Study Hub</h2>
         </div>
@@ -279,7 +282,7 @@
           <div id="cat-seller-avatar" class="w-10 h-10 rounded-full bg-[#1C1B19] text-[#FAF8F5] font-bold text-xs flex items-center justify-center shrink-0">FT</div>
           <div class="min-w-0">
             <div id="cat-seller-name" class="text-xs font-bold text-[#1C1B19] truncate">Felix Tan (@felix_taylors)</div>
-            <div id="cat-seller-meta" class="text-[11px] text-stone-600 truncate">★ 4.9 • 14 completed campus deals • Subang Jaya</div>
+            <div id="cat-seller-meta" class="text-[11px] text-stone-600 truncate">★ 4.9 • 14 completed marketplace deals • Selangor</div>
           </div>
         </div>
         <button onclick="openSellerDirectChat()"
@@ -366,7 +369,7 @@
           <div id="pd-photo-stage" class="hidden relative w-full h-72 sm:h-80 rounded-2xl overflow-hidden border border-[#E5E0D8] bg-stone-100 flex items-center justify-center">
             <img id="pd-photo-img" src="" alt="Product Photo" class="w-full h-full object-cover" />
             <div class="absolute bottom-2.5 left-2.5 bg-[#1C1B19]/80 text-white text-[10px] font-medium px-2.5 py-1 rounded-lg backdrop-blur">
-              Verified Campus Listing Photo
+              Verified Marketplace Listing Photo
             </div>
           </div>
         </div>
@@ -382,7 +385,7 @@
               </div>
               <p id="pd-desc" class="mt-2 text-xs text-stone-600 leading-relaxed">Description</p>
               <div class="mt-2.5 pt-2.5 border-t border-stone-100 text-[11px] text-stone-500 flex items-center justify-between">
-                <span>📍 Taylor's Lakeside / Syopz</span>
+                <span>📍 Seller-arranged Malaysia meetup or delivery</span>
                 <span id="pd-age">Used 6 months</span>
               </div>
             </div>
@@ -415,7 +418,7 @@
           <div class="grid grid-cols-2 gap-2 pt-1">
             <button onclick="openCheckoutModal()"
               class="col-span-2 py-3 min-h-[44px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white text-xs font-bold shadow transition cursor-pointer">
-              Buy Now — Secure Campus Checkout
+              Buy Now — Secure Marketplace Checkout
             </button>
             <button onclick="openChatOfferModal()"
               class="py-2.5 min-h-[44px] rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold transition cursor-pointer">
@@ -480,7 +483,7 @@
       <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between">
         <div>
           <span class="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">Escrow Protected Prototype</span>
-          <h3 class="font-bold text-base text-[#1C1B19]">Secure Campus Checkout</h3>
+          <h3 class="font-bold text-base text-[#1C1B19]">Secure Marketplace Checkout</h3>
         </div>
         <button onclick="closeCheckoutModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold cursor-pointer">✕</button>
       </div>
@@ -498,14 +501,14 @@
             <option>Touch 'n Go eWallet (Escrow)</option>
             <option>FPX Online Banking</option>
             <option>Credit / Debit Card</option>
-            <option>Cash on Campus Meetup</option>
+            <option>Cash on Meetup</option>
           </select>
         </div>
         <div>
-          <label class="block font-semibold text-stone-700 mb-1">Campus Handover Location</label>
+          <label class="block font-semibold text-stone-700 mb-1">Malaysia Handover Location</label>
           <select id="co-handover" class="w-full px-3 py-2.5 min-h-[42px] rounded-xl border border-[#E5E0D8] bg-white text-xs">
-            <option>Taylor's Syopz Mall — Main Atrium</option>
-            <option>Taylor's Library Lobby (Block B)</option>
+            <option>Seller-arranged public meetup point</option>
+            <option>Courier delivery within Malaysia</option>
             <option>DK Senza / Waterfront Lobby</option>
             <option>Local Subang Jaya Delivery</option>
           </select>
@@ -534,14 +537,14 @@
       <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <!-- Left: Photo Upload, Sample Presets & Optional DeepSeek API Settings -->
         <div class="bg-white border border-[#E5E0D8] rounded-2xl p-4 space-y-3">
-          <div class="font-bold text-[#1C1B19] text-sm">1. Upload Photo or Pick Campus Sample</div>
+          <div class="font-bold text-[#1C1B19] text-sm">1. Upload Photo or Pick Presentation Sample</div>
 
           <label class="block border-2 border-dashed border-stone-300 hover:border-[#15803D] rounded-2xl p-3 text-center cursor-pointer bg-[#FAF8F5] transition">
             <input id="ai-photo-input" type="file" accept="image/*" onchange="handleAIImageUpload(event)" class="hidden" />
             <div id="ai-preview-container" class="flex flex-col items-center justify-center min-h-[104px]">
               <span class="text-2xl mb-1">📷</span>
               <span class="font-semibold text-stone-700">Tap to upload item photo</span>
-              <span class="text-[10px] text-stone-400">Runs Canvas Vision + AI Price Synthesis</span>
+              <span class="text-[10px] text-stone-400">Secure server-side DeepSeek analysis</span>
             </div>
           </label>
 
@@ -564,16 +567,9 @@
               class="w-full px-3 py-2 min-h-[38px] rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs" />
           </div>
 
-          <!-- Optional Collapsible DeepSeek / FastAPI Live Endpoint -->
-          <details class="rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] p-2.5 text-[11px]">
-            <summary class="font-semibold text-stone-700 cursor-pointer">⚙ Optional: Connect DeepSeek / FastAPI Endpoint</summary>
-            <div class="mt-2 space-y-2">
-              <input id="ai-api-url" type="text" placeholder="http://localhost:8000/api/inspect (optional)"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-[11px]" />
-              <input id="ai-api-key" type="password" placeholder="Optional API Key (kept in memory only)"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-[11px]" />
-            </div>
-          </details>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] leading-5 text-emerald-900">
+            <strong>Private by design:</strong> MobileNet recognizes the image in your browser. Only labels and seller notes go to the server-side DeepSeek API; the image and API key never enter this page request.
+          </div>
 
           <button id="btn-run-ai" onclick="runMultimodalAIAnalysis()"
             class="w-full py-2.5 min-h-[42px] rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow transition cursor-pointer">
@@ -609,6 +605,8 @@
                   <option value="study_chair">Furniture (3D Study Chair)</option>
                   <option value="coffee_maker">Appliances (3D Coffee Maker)</option>
                   <option value="backpack">Study Gear (3D Backpack)</option>
+                  <option value="textbook_stack">Books (3D Book Stack)</option>
+                  <option value="storage_box">Other (3D Display Object)</option>
                 </select>
               </div>
               <div>
@@ -648,7 +646,7 @@
 
           <button onclick="publishNewBoothToStreet()"
             class="w-full py-2.5 min-h-[42px] rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white font-bold text-xs shadow transition cursor-pointer">
-            Publish to 3D Market Street (New Live Booth)
+            Publish to Market World (Presentation Booth)
           </button>
         </div>
       </div>
@@ -661,7 +659,7 @@
   <div id="directory-modal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-0 md:p-5 adaptive-sheet-wrap">
     <div class="adaptive-sheet bg-[#FAF8F5] border border-[#E5E0D8] rounded-3xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 bg-white border-b border-[#E5E0D8] flex items-center justify-between gap-2">
-        <input id="dir-search-input" type="text" oninput="renderDirectoryResults()" placeholder="Search 40+ campus items (e.g., monitor, guitar, chair, lamp)..."
+        <input id="dir-search-input" type="text" oninput="renderDirectoryResults()" placeholder="Search Malaysia marketplace items (e.g., monitor, guitar, chair, lamp)..."
           class="flex-1 px-3.5 py-2 min-h-[40px] rounded-xl border border-[#E5E0D8] bg-[#FAF8F5] text-xs focus:outline-none focus:border-[#1C1B19]" />
         <button onclick="closeDirectoryModal()" class="w-9 h-9 rounded-full border border-[#E5E0D8] hover:bg-stone-100 font-bold shrink-0 cursor-pointer">✕</button>
       </div>
@@ -710,9 +708,9 @@
       <select class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs">
         <option>Misleading product condition</option>
         <option>Suspected scam / off-platform phishing</option>
-        <option>Prohibited campus item</option>
+        <option>Prohibited marketplace item</option>
       </select>
-      <textarea rows="2" placeholder="Optional details for Taylor's campus moderators..." class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs"></textarea>
+      <textarea rows="2" placeholder="Optional details for NextHand safety moderators..." class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs"></textarea>
       <button onclick="submitReportListing()" class="w-full py-2.5 rounded-xl bg-rose-700 text-white font-bold cursor-pointer">Submit Safety Report</button>
     </div>
   </div>
@@ -866,6 +864,71 @@
         ]
       }
     ];
+
+    function cmsConditionLabel(value) {
+      return { new: 'Like New', 'like-new': 'Like New', good: 'Good', fair: 'Fair' }[value] || 'Good';
+    }
+
+    function cmsProduct(listing) {
+      const age = listing.ageMonths == null
+        ? 'Ask seller'
+        : listing.ageMonths < 12
+          ? `${listing.ageMonths} mos`
+          : `${Math.round(listing.ageMonths / 12)} yrs`;
+      return {
+        id: `cms_${listing.id}`,
+        title: listing.title,
+        modelType: listing.modelType,
+        photoUrl: listing.photoUrl,
+        category: listing.category,
+        condition: cmsConditionLabel(listing.condition),
+        price: listing.price,
+        range: listing.range,
+        age,
+        desc: listing.description,
+        aiNotes: `Live Payload CMS listing • ${listing.location}`,
+        location: listing.location,
+        seller: listing.seller,
+        cms: true
+      };
+    }
+
+    async function loadLiveMarketplaceListings() {
+      try {
+        const response = await fetch('/api/marketplace-3d', {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('CMS feed unavailable');
+        const { listings } = await response.json();
+        if (!Array.isArray(listings) || !listings.length) return;
+
+        const midpoint = Math.ceil(listings.length / 2);
+        const groups = [listings.slice(0, midpoint), listings.slice(midpoint)].filter((group) => group.length);
+        const liveBooths = groups.map((group, index) => ({
+          id: `booth_live_${index + 1}`,
+          number: 7 + index,
+          name: index === 0 ? 'Live Malaysia Listings' : 'More from NextHand CMS',
+          side: index === 0 ? 'left' : 'right',
+          z: -52,
+          awningColor: index === 0 ? '#C2410C' : '#0369A1',
+          stripeColor: index === 0 ? '#FFEDD5' : '#E0F2FE',
+          seller: {
+            name: 'NextHand Sellers',
+            handle: '@live_marketplace',
+            initials: 'NH',
+            rating: '4.9',
+            deals: group.reduce((total, listing) => total + listing.seller.reviews, 0),
+            shirt: index === 0 ? '#9A3412' : '#075985'
+          },
+          products: group.map(cmsProduct),
+          cms: true
+        }));
+        boothsData.splice(6, 2, ...liveBooths);
+      } catch {
+        showToast('Live CMS feed unavailable — presentation listings are still available.');
+      }
+    }
 
     // =========================================================================
     // 2. GLOBAL SCENE, STUDIO, WEATHER, AUDIO & UI STATE
@@ -1394,7 +1457,7 @@
 
       // Seller Name Tag above NPC head
       const tagMat = new THREE.MeshBasicMaterial({
-        map: makeSignTexture(seller.name, '✓ Taylor’s Seller', '#1C1B19', '#34D399', 256, 68),
+        map: makeSignTexture(seller.name, '✓ NextHand Seller', '#1C1B19', '#34D399', 256, 68),
         transparent: true
       });
       const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.3), tagMat);
@@ -2612,7 +2675,9 @@
       document.getElementById('cat-booth-name').textContent = booth.name;
       document.getElementById('cat-seller-avatar').textContent = booth.seller.initials;
       document.getElementById('cat-seller-name').textContent = `${booth.seller.name} (${booth.seller.handle})`;
-      document.getElementById('cat-seller-meta').textContent = `★ ${booth.seller.rating} • ${booth.seller.deals} completed campus deals • Taylor's Subang`;
+      document.getElementById('cat-seller-meta').textContent = booth.cms
+        ? `${booth.products.length} live Payload CMS listings • refreshed on load`
+        : `★ ${booth.seller.rating} • ${booth.seller.deals} completed marketplace deals • Malaysia`;
       document.getElementById('cat-item-count').textContent = `${booth.products.length} items`;
 
       const grid = document.getElementById('cat-products-grid');
@@ -2664,9 +2729,11 @@
       document.getElementById('pd-ai-range').textContent = product.range;
       document.getElementById('pd-ai-notes').textContent = product.aiNotes;
 
-      document.getElementById('pd-seller-init').textContent = booth.seller.initials;
-      document.getElementById('pd-seller-name').textContent = booth.seller.name;
-      document.getElementById('pd-seller-meta').textContent = `${booth.seller.handle} • ★ ${booth.seller.rating} (${booth.seller.deals} deals)`;
+      const productSeller = product.seller || booth.seller;
+      document.getElementById('pd-seller-init').textContent = productSeller.name
+        .split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+      document.getElementById('pd-seller-name').textContent = productSeller.name;
+      document.getElementById('pd-seller-meta').textContent = `${productSeller.handle} • ★ ${productSeller.rating || 'New'} (${productSeller.reviews ?? booth.seller.deals} reviews)${productSeller.verified ? ' • Verified' : ''}`;
 
       const img = document.getElementById('pd-photo-img');
       const fallback = makeFallbackPhotoDataURL(product.title, product.category);
@@ -2713,7 +2780,7 @@
       if (!activeProduct || !activeBooth) return;
       if (!chatLogsByProduct[activeProduct.id]) {
         chatLogsByProduct[activeProduct.id] = [
-          { sender: 'seller', text: `Hi! Thanks for checking out my ${activeProduct.title}. Happy to answer questions or meet at Taylor's Syopz!` }
+          { sender: 'seller', text: `Hi! Thanks for checking out my ${activeProduct.title}. Happy to answer questions or arrange a safe meetup or delivery in Malaysia.` }
         ];
       }
       document.getElementById('chat-header-title').textContent = `Chat with ${activeBooth.seller.name} (${activeBooth.seller.handle})`;
@@ -2748,7 +2815,7 @@
       renderChatMessages();
       playChime(659.25, 0.08);
       setTimeout(() => {
-        chatLogsByProduct[activeProduct.id].push({ sender: 'seller', text: `Sure thing! It's in ${activeProduct.condition} condition. Let me know when you'd like to meet on campus.` });
+        chatLogsByProduct[activeProduct.id].push({ sender: 'seller', text: `Sure thing! It's in ${activeProduct.condition} condition. Let me know your preferred meetup or delivery arrangement.` });
         renderChatMessages();
       }, 600);
     }
@@ -2791,7 +2858,7 @@
     function toggleSaveActiveProduct() {
       if (!activeProduct) return;
       if (savedProductIds.has(activeProduct.id)) { savedProductIds.delete(activeProduct.id); showToast('Removed from Saved'); }
-      else { savedProductIds.add(activeProduct.id); playChime(698.46, 0.1); showToast('Saved to Campus Wishlist!'); }
+      else { savedProductIds.add(activeProduct.id); playChime(698.46, 0.1); showToast('Saved to NextHand Wishlist!'); }
       document.getElementById('saved-count-badge').textContent = savedProductIds.size;
       updateProductSaveBtn();
     }
@@ -2817,7 +2884,7 @@
     function openReportModal() { document.getElementById('report-modal').classList.remove('hidden'); }
     function submitReportListing() {
       document.getElementById('report-modal').classList.add('hidden');
-      showToast('Safety report submitted to NextHand Campus Trust Team.');
+      showToast('Safety report submitted to the NextHand Safety Team.');
     }
 
     // =========================================================================
@@ -2911,6 +2978,7 @@
     // 13. STRONG AI: MULTIMODAL CONDITION INSPECTOR & SMART LISTING GENERATOR
     // =========================================================================
     let aiUploadedDataURL = null;
+    let aiUploadedFile = null;
     let aiCanvasMetrics = null;
     let aiActiveSample = null;
 
@@ -2921,7 +2989,7 @@
     };
 
     function openSellAIModal() {
-      if (boothsData.length >= 10) { showToast('All 10 prototype booths on the street are active!'); return; }
+      if (boothsData.length >= 10) { showToast('All 10 presentation booths are active!'); return; }
       document.getElementById('sell-ai-modal').classList.remove('hidden');
     }
     function closeSellAIModal() { document.getElementById('sell-ai-modal').classList.add('hidden'); }
@@ -2929,6 +2997,7 @@
     function handleAIImageUpload(e) {
       const file = e.target.files[0];
       if (!file) return;
+      aiUploadedFile = file;
       const reader = new FileReader();
       reader.onload = (ev) => {
         aiUploadedDataURL = ev.target.result;
@@ -2956,6 +3025,7 @@
 
     function loadAISample(key) {
       aiActiveSample = AI_SAMPLES[key];
+      aiUploadedFile = null;
       aiUploadedDataURL = PHOTO_BY_MODEL[key];
       document.getElementById('ai-preview-container').innerHTML = `
         <img src="${aiUploadedDataURL}" referrerpolicy="no-referrer" class="max-h-24 rounded-xl object-cover mb-1" />
@@ -2967,32 +3037,65 @@
       const log = document.getElementById('ai-progress-log');
       const pill = document.getElementById('ai-status-pill');
       const notes = document.getElementById('ai-seller-notes').value.trim();
-      const apiUrl = document.getElementById('ai-api-url').value.trim();
 
       log.classList.remove('hidden');
       log.innerHTML = '<div>[1/3] Inspecting image resolution, lighting & surface cues...</div>';
       pill.textContent = 'Analyzing...';
 
-      // Optional Live FastAPI / DeepSeek Call if user configured an endpoint
-      if (apiUrl) {
+      if (aiUploadedFile) {
         try {
-          const res = await fetch(apiUrl, {
+          log.innerHTML = '<div>[1/4] Loading private on-device MobileNet vision...</div>';
+          await tf.ready();
+          const visionModel = await mobilenet.load({ version: 2, alpha: 0.5 });
+          const visionImage = new Image();
+          visionImage.src = aiUploadedDataURL;
+          await visionImage.decode();
+          const visualLabels = await visionModel.classify(visionImage, 6);
+          log.innerHTML += `<div>[2/4] Recognized: ${visualLabels.slice(0, 3).map((label) => `${label.className} ${Math.round(label.probability * 100)}%`).join(' • ')}</div>`;
+          const data = new FormData();
+          data.append('visualLabels', JSON.stringify(visualLabels));
+          data.append('imageMeta', `${aiUploadedFile.name}; ${visionImage.naturalWidth}×${visionImage.naturalHeight}px; ${Math.round(aiUploadedFile.size / 1024)} KB`);
+          data.append('sellerNotes', notes);
+          const res = await fetch('/api/ai/analyze-listing', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ notes, image: aiUploadedDataURL })
+            body: data
           });
-          if (res.ok) {
-            const j = await res.json();
-            document.getElementById('ai-out-title').value = j.title || 'AI Inspected Item';
-            document.getElementById('ai-out-price').value = j.price || 50;
-            document.getElementById('ai-out-range').textContent = j.range || 'RM 45 – RM 60';
-            document.getElementById('ai-out-desc').value = j.description || notes;
-            pill.textContent = 'Live API Ready';
-            return;
-          }
-        } catch (_) {
-          log.innerHTML += '<div class="text-amber-300">[!] Endpoint unreachable — falling back to built-in analyzer...</div>';
+          const j = await res.json();
+          if (!res.ok) throw new Error(j.error || 'Analysis failed');
+          const categoryModels = {
+            fashion: 'backpack', home: 'study_chair', tech: 'monitor', sports: 'backpack',
+            books: 'textbook_stack', collectibles: 'storage_box', kids: 'backpack', other: 'storage_box'
+          };
+          const conditionLabels = { new: 'Like New', 'like-new': 'Like New', good: 'Good', fair: 'Fair' };
+          document.getElementById('ai-out-title').value = j.title;
+          document.getElementById('ai-out-model').value = categoryModels[j.category] || 'storage_box';
+          document.getElementById('ai-out-condition').value = conditionLabels[j.condition] || 'Good';
+          document.getElementById('ai-out-price').value = Math.round((j.priceLow + j.priceHigh) / 2);
+          document.getElementById('ai-out-range').textContent = `RM ${j.priceLow} – RM ${j.priceHigh}`;
+          document.getElementById('ai-out-desc').value = `${j.description} ${j.priceReason}`.trim();
+          document.getElementById('ai-out-checklist').textContent = j.missingDetails.length
+            ? `Before publishing: ${j.missingDetails.join(' • ')}`
+            : '✓ Image and seller notes provide enough information for a draft.';
+          log.innerHTML += '<div>[3/4] DeepSeek listing synthesis complete.</div><div>[4/4] Draft and explainable RM range populated.</div>';
+          pill.textContent = j.source === 'deepseek' ? 'Live AI Draft Ready' : 'Local Vision Draft Ready';
+          pill.className = j.source === 'deepseek'
+            ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] font-bold'
+            : 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold';
+          if (j.warning) log.innerHTML += `<div class="text-amber-300">[i] ${j.warning}</div>`;
+          playChime(783.99, 0.14);
+          return;
+        } catch (error) {
+          log.innerHTML += `<div class="text-red-300">[!] ${error.message || 'Live analysis failed. Please retry.'}</div>`;
+          pill.textContent = 'Analysis Error';
+          pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold';
+          return;
         }
+      }
+
+      if (!aiActiveSample) {
+        log.innerHTML += '<div class="text-amber-300">[!] Upload a product photo or choose a presentation sample first.</div>';
+        pill.textContent = 'Photo Required';
+        return;
       }
 
       setTimeout(() => {
@@ -3002,9 +3105,9 @@
 
       setTimeout(() => {
         const base = aiActiveSample || {
-          title: notes ? `${notes.slice(0, 26)} (Student Item)` : 'Campus Study Desk Lamp',
+          title: notes ? `${notes.slice(0, 26)} (Second-hand Item)` : 'Second-hand Desk Lamp',
           model: 'desk_lamp', cond: 'Good', price: 48, range: 'RM 42 – RM 56',
-          desc: 'Clean second-hand campus item ready for Taylor’s Lakeside pickup.',
+          desc: 'Clean second-hand item available for a seller-arranged Malaysia meetup or delivery.',
           check: '✓ Photo clarity verified. ⚠ Please confirm any minor scratches or accessories.'
         };
         const extra = notes ? ` Seller note: "${notes}".` : '';
@@ -3017,7 +3120,7 @@
         document.getElementById('ai-out-desc').value = `${base.desc}${extra} [Fair Price: ${base.range}]`;
 
         log.innerHTML += '<div>[3/3] Draft & explainable fair-price range populated!</div>';
-        pill.textContent = 'AI Draft Ready';
+        pill.textContent = 'Presentation Sample Ready';
         pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] font-bold';
         playChime(783.99, 0.14);
       }, 720);
@@ -3037,7 +3140,7 @@
       const newBooth = {
         id: `booth_${num}`, number: num, name: 'Your Pop-Up Stall', side: pad.side, z: pad.z,
         awningColor: '#15803D', stripeColor: '#DCFCE7',
-        seller: { name: 'You (Demo)', handle: '@you_taylors', initials: 'YO', rating: '5.0', deals: 1, shirt: '#15803D' },
+        seller: { name: 'You (Demo)', handle: '@you_nexthand', initials: 'YO', rating: '5.0', deals: 1, shirt: '#15803D' },
         products: [
           {
             id: `p${num}_1`, title, modelType, category: 'Student Listing',
@@ -3073,7 +3176,8 @@
       toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
     }
 
-    window.onload = function () {
+    window.onload = async function () {
+      await loadLiveMarketplaceListings();
       initMainThreeScene();
       animate();
     };

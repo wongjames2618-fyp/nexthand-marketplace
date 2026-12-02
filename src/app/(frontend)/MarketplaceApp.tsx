@@ -633,19 +633,19 @@ export default function MarketplaceApp({
     setAiSuggestion(null)
     setAiError('')
 
+    let objectURL: string | null = null
     try {
-      const [{ default: mobilenet }, tf] = await Promise.all([
+      const [mobilenet, tf] = await Promise.all([
         import('@tensorflow-models/mobilenet'),
         import('@tensorflow/tfjs'),
       ])
       await tf.ready()
       const image = new window.Image()
-      const objectURL = URL.createObjectURL(file)
+      objectURL = URL.createObjectURL(file)
       image.src = objectURL
       await image.decode()
       const model = await mobilenet.load({ version: 2, alpha: 0.5 })
       const visualLabels = await model.classify(image, 6)
-      URL.revokeObjectURL(objectURL)
 
       const formValues = form ? new FormData(form) : null
       const sellerNotes = [
@@ -687,6 +687,7 @@ export default function MarketplaceApp({
     } catch (error) {
       setAiError(error instanceof Error ? error.message : 'AI analysis failed. Please try again.')
     } finally {
+      if (objectURL) URL.revokeObjectURL(objectURL)
       setAiAnalyzing(false)
     }
   }

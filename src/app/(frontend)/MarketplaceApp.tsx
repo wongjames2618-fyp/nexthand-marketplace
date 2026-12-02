@@ -387,6 +387,7 @@ export default function MarketplaceApp({
     warning: string
   } | null>(null)
   const [aiError, setAiError] = useState('')
+  const [aiPhotoFiles, setAiPhotoFiles] = useState<FileList | null>(null)
   const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
   const [chatMessages, setChatMessages] = useState([
     { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
@@ -2159,20 +2160,40 @@ export default function MarketplaceApp({
                 />
               </label>
               {!editing && (
-                <label className="grid min-h-28 place-items-center rounded-xl border border-dashed border-[#18392f]/25 bg-[#f4efe5] p-4 text-center text-xs font-bold">
-                  Add up to 8 photos
-                  <input
-                    className="mt-2 block max-w-full text-[10px] font-normal"
-                    name="images"
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    required
-                    onChange={(event) =>
-                      void analyzeListingPhoto(event.target.files, event.currentTarget.form)
-                    }
-                  />
-                </label>
+                <div className="grid gap-3 rounded-xl border border-dashed border-[#18392f]/25 bg-[#f4efe5] p-4">
+                  <label className="grid min-h-20 place-items-center text-center text-xs font-bold">
+                    Add up to 8 photos
+                    <input
+                      className="mt-2 block max-w-full text-[10px] font-normal"
+                      name="images"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      required
+                      onChange={(event) => {
+                        setAiPhotoFiles(event.target.files)
+                        setAiSuggestion(null)
+                        setAiError('')
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!aiPhotoFiles?.length || aiAnalyzing}
+                    className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                    onClick={() => {
+                      const form = document.getElementById('listing-form') as HTMLFormElement | null
+                      void analyzeListingPhoto(aiPhotoFiles, form)
+                    }}
+                  >
+                    <Icon name="spark" className="size-4" />
+                    {aiAnalyzing ? 'Analyzing first photo…' : 'Analyze first photo with AI'}
+                  </button>
+                  <p className="text-center text-[9px] leading-4 text-[#718078]">
+                    Local vision identifies the item, then the secure server generates editable
+                    listing details. Your image is not sent to DeepSeek.
+                  </p>
+                </div>
               )}
               {!editing && (aiAnalyzing || aiSuggestion || aiError) && (
                 <div className="rounded-xl border border-[#d8704b]/25 bg-[#d8704b]/8 p-4">

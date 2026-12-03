@@ -409,7 +409,7 @@ export default function MarketplaceApp({
     priceReason: string
     confidence: number
     visualLabels: Array<{ className: string; probability: number }>
-    source: 'deepseek' | 'local-fallback'
+    source: 'gemini' | 'deepseek' | 'local-fallback'
     warning: string
   } | null>(null)
   const [aiError, setAiError] = useState('')
@@ -681,6 +681,7 @@ export default function MarketplaceApp({
         .filter(Boolean)
         .join('. ')
       const data = new FormData()
+      data.append('image', file)
       data.append('visualLabels', JSON.stringify(visualLabels))
       data.append(
         'imageMeta',
@@ -701,7 +702,7 @@ export default function MarketplaceApp({
             priceReason: string
             confidence: number
             visualLabels: Array<{ className: string; probability: number }>
-            source: 'deepseek' | 'local-fallback'
+            source: 'gemini' | 'deepseek' | 'local-fallback'
             warning: string
           }
         | { error: string }
@@ -2239,8 +2240,8 @@ export default function MarketplaceApp({
                     {aiAnalyzing ? 'Analyzing first photo…' : 'Analyze first photo with AI'}
                   </button>
                   <p className="text-center text-[9px] leading-4 text-[#718078]">
-                    Local vision identifies the item, then the secure server generates editable
-                    listing details. Your image is not sent to DeepSeek.
+                    Your first photo is sent through NextHand&apos;s secure server to Gemini for
+                    multimodal analysis. The API key is never exposed in the browser.
                   </p>
                 </div>
               )}
@@ -2248,13 +2249,15 @@ export default function MarketplaceApp({
                 <div className="rounded-xl border border-[#d8704b]/25 bg-[#d8704b]/8 p-4">
                   <div className="flex items-center gap-2">
                     <Icon name="spark" className="size-4 text-[#d8704b]" />
-                    <p className="text-xs font-extrabold">DeepSeek-assisted listing analysis</p>
+                    <p className="text-xs font-extrabold">Gemini product image analysis</p>
                     <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
-                      {aiSuggestion?.source === 'deepseek'
-                        ? 'DeepSeek + local vision'
-                        : aiSuggestion?.source === 'local-fallback'
-                          ? 'local vision fallback'
-                          : 'secure pipeline'}
+                      {aiSuggestion?.source === 'gemini'
+                        ? 'Gemini multimodal'
+                        : aiSuggestion?.source === 'deepseek'
+                          ? 'DeepSeek + local vision'
+                          : aiSuggestion?.source === 'local-fallback'
+                            ? 'local vision fallback'
+                            : 'secure pipeline'}
                     </span>
                   </div>
                   {aiAnalyzing ? (

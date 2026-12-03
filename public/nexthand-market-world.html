@@ -1977,19 +1977,18 @@
       ctx.lineWidth = 24;
       ctx.strokeRect(12, 12, W - 24, H - 24);
 
-      // Header Banner
+      // Keep readable content well inside the frame so perspective never hides it.
       ctx.fillStyle = '#1C1B19';
-      ctx.fillRect(34, 34, W - 68, 76);
+      ctx.fillRect(58, 34, W - 116, 94);
       ctx.fillStyle = '#FEF3C7';
-      ctx.font = '800 30px Inter, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`📌 ${booth.name.toUpperCase()} — REVIEWS`, 54, 82);
+      ctx.font = '800 27px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${booth.name.toUpperCase()} — REVIEWS`, W / 2, 75);
       ctx.fillStyle = '#A8A29E';
-      ctx.font = '600 20px Inter, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${(booth.comments || []).length} notes • Tap to Pin`, W - 54, 80);
+      ctx.font = '600 18px Inter, sans-serif';
+      ctx.fillText(`${(booth.comments || []).length} notes • Tap to pin a review`, W / 2, 106);
 
-      // Draw up to 6 most recent sticky notes in a 3x2 grid
+      // Two wider columns keep note text legible from the first-person camera.
       const notes = (booth.comments || []).slice(-6).reverse();
       if (!notes.length) {
         ctx.fillStyle = '#FEF3C7';
@@ -1999,13 +1998,13 @@
         return;
       }
 
-      const cols = 3;
-      const cardW = 292;
-      const cardH = 266;
-      const startX = 48;
-      const startY = 138;
-      const gapX = 24;
-      const gapY = 24;
+      const cols = 2;
+      const cardW = 420;
+      const cardH = 180;
+      const startX = 72;
+      const startY = 148;
+      const gapX = 40;
+      const gapY = 18;
 
       notes.forEach((n, idx) => {
         const col = idx % cols;
@@ -2043,17 +2042,17 @@
 
         // Wrapped Comment Text
         ctx.fillStyle = '#292524';
-        ctx.font = '600 20px Inter, sans-serif';
+        ctx.font = '600 18px Inter, sans-serif';
         const words = String(n.text || '').split(/\s+/);
         let line = '';
-        let ly = 112;
+        let ly = 104;
         for (const w of words) {
           const test = line ? `${line} ${w}` : w;
           if (ctx.measureText(test).width > cardW - 32 && line) {
             ctx.fillText(line, 16, ly);
             line = w;
-            ly += 28;
-            if (ly > cardH - 36) break;
+            ly += 24;
+            if (ly > cardH - 34) break;
           } else {
             line = test;
           }
@@ -2072,8 +2071,8 @@
       const boardGroup = new THREE.Group();
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
 
-      // Freestanding legs
-      [-0.78, 0.78].forEach((lx) => {
+      // Freestanding legs sit outside the panel instead of obscuring its texture.
+      [-0.98, 0.98].forEach((lx) => {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.25, 0.1), woodMat);
         leg.position.set(lx, 1.12, 0);
         leg.castShadow = true;
@@ -2082,7 +2081,7 @@
 
       // Small color-matched canopy roof over board
       const canopy = new THREE.Mesh(
-        new THREE.BoxGeometry(1.92, 0.12, 0.42),
+        new THREE.BoxGeometry(2.16, 0.12, 0.42),
         new THREE.MeshStandardMaterial({ color: booth.awningColor, roughness: 0.65 })
       );
       canopy.position.set(0, 2.26, 0.08);

@@ -153,6 +153,56 @@ type IconName =
   | 'spark'
   | 'user'
 
+const MAX_LISTING_IMAGE_BYTES = 440 * 1024
+
+async function compressListingImage(file: File) {
+  if (file.size <= MAX_LISTING_IMAGE_BYTES) return file
+
+  const source = await createImageBitmap(file)
+  let width = source.width
+  let height = source.height
+  const initialScale = Math.min(1, 1200 / Math.max(width, height))
+  width = Math.max(1, Math.round(width * initialScale))
+  height = Math.max(1, Math.round(height * initialScale))
+
+  let blob: Blob | null = null
+  let quality = 0.78
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Photo preparation is unavailable in this browser.')
+    context.drawImage(source, 0, 0, width, height)
+    blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    )
+    if (blob && blob.size <= MAX_LISTING_IMAGE_BYTES) break
+    width = Math.max(640, Math.round(width * 0.82))
+    height = Math.max(640, Math.round(height * 0.82))
+    quality = Math.max(0.58, quality - 0.05)
+  }
+  source.close()
+
+  if (!blob) throw new Error('One of the selected photos could not be prepared.')
+  const filename = file.name.replace(/\.[^.]+$/, '') || 'listing-photo'
+  return new File([blob], `${filename}.jpg`, {
+    type: 'image/jpeg',
+    lastModified: file.lastModified,
+  })
+}
+
+async function prepareListingPhotos(data: FormData) {
+  const files = data
+    .getAll('images')
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+    .slice(0, 8)
+  const prepared = await Promise.all(files.map(compressListingImage))
+  data.delete('images')
+  prepared.forEach((file) => data.append('images', file))
+  return data
+}
+
 function Icon({
   name,
   filled = false,
@@ -426,6 +476,7 @@ export default function MarketplaceApp({
   const [aiSuggestion, setAiSuggestion] = useState<AIListingSuggestion | null>(null)
   const [aiError, setAiError] = useState('')
   const [aiPhotoFiles, setAiPhotoFiles] = useState<FileList | null>(null)
+  const [preparingPhotos, setPreparingPhotos] = useState(false)
   const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
   const [chatMessages, setChatMessages] = useState([
     { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
@@ -1091,9 +1142,7 @@ export default function MarketplaceApp({
               <h2 className="mt-2 font-serif text-2xl">Balanced for your priorities.</h2>
               <p className="mt-2 max-w-3xl text-xs leading-5 text-white/70">
                 Candidate products are ranked using affordability, nearby availability, item
-                quality, seller trust, saved items, and current search preferences. This prototype
-                simulates the proposed multi-factor optimization classically; it does not connect to
-                quantum hardware.
+                quality, seller trust, saved items, and current search preferences.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-[9px] font-bold uppercase tracking-wider">
@@ -1615,7 +1664,7 @@ export default function MarketplaceApp({
                 </div>
               </div>
             )}
-            {viewSeller.sellingStory && (
+            {viewSeller.sellingStory && viewSeller.username.toLowerCase() !== 'mayastone' && (
               <div className="mt-5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
                   About this seller
@@ -2122,10 +2171,22 @@ export default function MarketplaceApp({
             <form
               id="listing-form"
               className="grid gap-4 p-6 sm:p-9"
-              onSubmit={(event) => {
+              onSubmit={async (event) => {
                 event.preventDefault()
                 const form = event.currentTarget
-                const data = new FormData(form)
+                let data = new FormData(form)
+                if (!editing) {
+                  setPreparingPhotos(true)
+                  try {
+                    data = await prepareListingPhotos(data)
+                  } catch {
+                    setPreparingPhotos(false)
+                    setToast('A photo could not be prepared. Try a JPG or PNG image.')
+                    window.setTimeout(() => setToast(''), 3200)
+                    return
+                  }
+                  setPreparingPhotos(false)
+                }
                 startTransition(async () => {
                   const result = editing
                     ? await manageListingAction(data)
@@ -2281,10 +2342,16 @@ export default function MarketplaceApp({
               </label>
               {!editing && (
                 <div className="grid gap-3 rounded-xl border border-dashed border-[#18392f]/25 bg-[#f4efe5] p-4">
-                  <label className="grid min-h-20 place-items-center text-center text-xs font-bold">
-                    Add up to 8 photos
+                  <label className="grid min-h-32 cursor-pointer place-items-center rounded-xl border border-[#18392f]/12 bg-white p-4 text-center transition hover:border-[#d8704b] hover:bg-[#fffaf2]">
+                    <span className="grid size-10 place-items-center rounded-full bg-[#efb856]/30 text-[#18392f]">
+                      <Icon name="plus" className="size-5" />
+                    </span>
+                    <span className="mt-2 text-sm font-extrabold">Add photos</span>
+                    <span className="mt-1 text-[10px] font-normal text-[#718078]">
+                      Click here to choose up to 8 images
+                    </span>
                     <input
-                      className="mt-2 block max-w-full text-[10px] font-normal"
+                      className="sr-only"
                       name="images"
                       type="file"
                       accept="image/*"
@@ -2299,7 +2366,7 @@ export default function MarketplaceApp({
                   </label>
                   <button
                     type="button"
-                    disabled={!aiPhotoFiles?.length || aiAnalyzing}
+                    disabled={!aiPhotoFiles?.length || aiAnalyzing || preparingPhotos}
                     className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
                     onClick={() => {
                       const form = document.getElementById('listing-form') as HTMLFormElement | null
@@ -2451,10 +2518,16 @@ export default function MarketplaceApp({
                 </div>
               )}
               <button
-                disabled={isPending}
+                disabled={isPending || preparingPhotos}
                 className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white disabled:opacity-60"
               >
-                {isPending ? 'Saving…' : editing ? 'Save changes' : 'Publish listing'}
+                {preparingPhotos
+                  ? 'Preparing photos…'
+                  : isPending
+                    ? 'Saving…'
+                    : editing
+                      ? 'Save changes'
+                      : 'Publish listing'}
               </button>
             </form>
           </div>

@@ -70,6 +70,7 @@ export type AppUser = {
   bio: string
   verificationStatus: string
   university: string
+  studentVerificationRequired: boolean
   rating: number
   reviewCount: number
   completedTransactionCount: number
@@ -395,13 +396,7 @@ function EmptyImage({ title }: { title: string }) {
   )
 }
 
-function StudentVerifiedBadge({
-  university,
-  compact = false,
-}: {
-  university: string
-  compact?: boolean
-}) {
+function StudentVerifiedBadge({ compact = false }: { compact?: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full bg-emerald-100 font-extrabold text-emerald-800 ${
@@ -409,7 +404,7 @@ function StudentVerifiedBadge({
       }`}
     >
       <Icon name="spark" className={compact ? 'size-3' : 'size-3.5'} />
-      Student verified{university ? ` · ${university}` : ''}
+      Student verified
     </span>
   )
 }
@@ -463,6 +458,7 @@ export default function MarketplaceApp({
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [toast, setToast] = useState('')
   const [authResult, setAuthResult] = useState<ActionResult | null>(null)
+  const [verificationResult, setVerificationResult] = useState<ActionResult | null>(null)
   const [suggestion, setSuggestion] = useState({ low: 45, high: 65 })
   const [editing, setEditing] = useState<ListingCard | null>(null)
   const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
@@ -623,6 +619,12 @@ export default function MarketplaceApp({
       })
       return false
     }
+    if (currentUser.studentVerificationRequired && currentUser.verificationStatus !== 'verified') {
+      setVerificationStep('provider')
+      setVerificationResult(null)
+      setPanel('verify')
+      return false
+    }
     if (nextPanel) setPanel(nextPanel)
     onReady?.()
     return true
@@ -631,6 +633,12 @@ export default function MarketplaceApp({
   function openSelling() {
     if (!currentUser) {
       requireAccount()
+      return
+    }
+    if (currentUser.studentVerificationRequired && currentUser.verificationStatus !== 'verified') {
+      setVerificationStep('provider')
+      setVerificationResult(null)
+      setPanel('verify')
       return
     }
 
@@ -1059,7 +1067,7 @@ export default function MarketplaceApp({
                         <span className="flex flex-col items-start gap-1">
                           <span>@{listing.seller.username}</span>
                           {listing.seller.verificationStatus === 'verified' && (
-                            <StudentVerifiedBadge compact university={listing.seller.university} />
+                            <StudentVerifiedBadge compact />
                           )}
                         </span>
                         <Icon name="chevron" className="size-4" />
@@ -1476,7 +1484,7 @@ export default function MarketplaceApp({
                   </p>
                   {selected.seller.verificationStatus === 'verified' && (
                     <span className="mt-2 inline-flex">
-                      <StudentVerifiedBadge compact university={selected.seller.university} />
+                      <StudentVerifiedBadge compact />
                     </span>
                   )}
                 </div>
@@ -1611,7 +1619,7 @@ export default function MarketplaceApp({
                 <p className="mt-1 text-xs text-[#718078]">@{viewSeller.username}</p>
                 {viewSeller.verificationStatus === 'verified' && (
                   <span className="mt-2 inline-flex">
-                    <StudentVerifiedBadge university={viewSeller.university} />
+                    <StudentVerifiedBadge />
                   </span>
                 )}
               </div>
@@ -1664,10 +1672,10 @@ export default function MarketplaceApp({
                 </strong>
               </div>
               {viewSeller.verificationStatus === 'verified' && (
-                <div className="mt-3 flex items-center justify-between text-xs">
-                  <span className="text-[#718078]">University</span>
-                  <strong>{viewSeller.university || 'University affiliation verified'}</strong>
-                </div>
+                <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-[10px] leading-5 text-emerald-800">
+                  Student status is confirmed. Identity documents and institution details remain
+                  private.
+                </p>
               )}
             </div>
             {viewSeller.categories.length > 0 && (
@@ -1875,7 +1883,16 @@ export default function MarketplaceApp({
                       setExplicitlySignedOut(false)
                       window.localStorage.removeItem('nexthand-explicit-signout')
                     }
-                    setPanel(null)
+                    if (
+                      result.user?.studentVerificationRequired &&
+                      result.user.verificationStatus !== 'verified'
+                    ) {
+                      setVerificationStep('provider')
+                      setVerificationResult(null)
+                      setPanel('verify')
+                    } else {
+                      setPanel(null)
+                    }
                     router.refresh()
                   }
                 })
@@ -2591,7 +2608,7 @@ export default function MarketplaceApp({
                 </p>
                 {prototypeVerified ? (
                   <button className="mt-2" onClick={() => setPanel('verify')}>
-                    <StudentVerifiedBadge university={currentUser.university} />
+                    <StudentVerifiedBadge />
                   </button>
                 ) : (
                   <button
@@ -3222,20 +3239,20 @@ export default function MarketplaceApp({
         <Sheet title="Account verification" onClose={() => setPanel('account')}>
           <div className="p-7 sm:p-10">
             <span className="inline-flex rounded-full bg-[#efb856]/25 px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#8a5a0a]">
-              Prototype verification
+              Private student verification
             </span>
             {verificationStep === 'intro' && (
               <>
                 <h2 className="mt-4 font-serif text-4xl">Build trust with buyers.</h2>
                 <p className="mt-3 text-sm leading-7 text-[#52705e]">
-                  This prototype demonstrates a supported Taylor&apos;s University student-status
-                  check. No document is uploaded or retained.
+                  Confirm your current student status. Your student email and ID image are checked
+                  for this request only and are not saved to your profile.
                 </p>
                 <div className="mt-6 grid gap-3">
                   {[
                     ['Email confirmed', 'Complete'],
                     ['Phone number', 'Complete'],
-                    ['Taylor’s University email', 'Complete'],
+                    ['University-issued email', 'Ready to check'],
                     ['Student ID document', 'Ready to check'],
                   ].map(([label, status]) => (
                     <div
@@ -3251,11 +3268,11 @@ export default function MarketplaceApp({
                   className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18392f] text-sm font-bold text-white"
                   onClick={() => setVerificationStep('provider')}
                 >
-                  Continue to SheerID
+                  Start private verification
                   <Icon name="chevron" className="size-4" />
                 </button>
                 <p className="mt-3 text-center text-[10px] leading-5 text-[#718078]">
-                  Demonstration only. No information is sent to SheerID.
+                  This demonstration does not send information to a third-party provider.
                 </p>
               </>
             )}
@@ -3273,29 +3290,18 @@ export default function MarketplaceApp({
                   </span>
                 </div>
                 <p className="mt-5 text-sm leading-6 text-[#52705e]">
-                  Confirm your university enrollment to unlock a verified student badge on NextHand.
+                  Confirm your enrollment to unlock a student-verified badge. Only the badge is
+                  shared with other users.
                 </p>
-                <div className="mt-5 grid gap-3">
-                  <label className="grid gap-1.5 text-xs font-bold">
-                    University
-                    <input
-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                      value="Taylor's University"
-                      readOnly
-                    />
-                  </label>
-                  <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
-                    Select a student ID image
-                    <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
-                  </label>
-                </div>
-                <button
-                  disabled={isPending}
-                  className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white disabled:opacity-60"
-                  onClick={() => {
+                <form
+                  className="mt-5 grid gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault()
                     setVerificationStep('checking')
+                    const data = new FormData(event.currentTarget)
                     startTransition(async () => {
-                      const result = await verifyStudentAction()
+                      const result = await verifyStudentAction(data)
+                      setVerificationResult(result)
                       if (result.ok && result.user) {
                         setCurrentUser(result.user)
                         setPrototypeVerified(true)
@@ -3307,8 +3313,71 @@ export default function MarketplaceApp({
                     })
                   }}
                 >
-                  {isPending ? 'Checking student status…' : 'Verify student status'}
-                </button>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    University
+                    <select
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="university"
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        Choose your institution
+                      </option>
+                      <option>Taylor&apos;s University</option>
+                      <option>Universiti Malaya</option>
+                      <option>Universiti Teknologi Malaysia</option>
+                      <option>Universiti Putra Malaysia</option>
+                      <option>Universiti Teknologi MARA</option>
+                      <option>Sunway University</option>
+                      <option>Monash University Malaysia</option>
+                      <option>Other Malaysian institution</option>
+                    </select>
+                    {verificationResult?.fieldErrors?.university && (
+                      <span className="text-[10px] text-red-700">
+                        {verificationResult.fieldErrors.university}
+                      </span>
+                    )}
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    University-issued email
+                    <input
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      name="studentEmail"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="name@university.edu.my"
+                    />
+                    {verificationResult?.fieldErrors?.studentEmail && (
+                      <span className="text-[10px] text-red-700">
+                        {verificationResult.fieldErrors.studentEmail}
+                      </span>
+                    )}
+                  </label>
+                  <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
+                    Select a student ID image
+                    <input
+                      className="mt-2 text-[10px] font-normal"
+                      name="studentId"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                    />
+                    {verificationResult?.fieldErrors?.studentId && (
+                      <span className="mt-2 text-[10px] text-red-700">
+                        {verificationResult.fieldErrors.studentId}
+                      </span>
+                    )}
+                  </label>
+                  <p className="rounded-xl bg-[#f4efe5] p-3 text-[10px] leading-5 text-[#52705e]">
+                    Privacy: the email and ID image are not stored or shown to buyers and sellers.
+                    Your profile shares only the verification badge.
+                  </p>
+                  <button
+                    disabled={isPending}
+                    className="min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {isPending ? 'Checking student status…' : 'Verify student status'}
+                  </button>
+                </form>
                 <button
                   className="mt-3 w-full text-xs font-bold text-[#52705e]"
                   onClick={() => setVerificationStep('intro')}
@@ -3316,7 +3385,8 @@ export default function MarketplaceApp({
                   Back to NextHand
                 </button>
                 <p className="mt-4 text-center text-[9px] leading-4 text-[#718078]">
-                  This screen simulates a third-party SheerID redirect for demonstration purposes.
+                  This prototype performs a private demonstration check without retaining the
+                  submitted identity evidence.
                 </p>
               </div>
             )}
@@ -3341,9 +3411,8 @@ export default function MarketplaceApp({
                   </span>
                   <h2 className="mt-5 font-serif text-4xl">Verification complete.</h2>
                   <p className="mt-3 text-sm text-[#52705e]">
-                    Your profile now displays a student verification badge,{' '}
-                    {currentUser.university || "Taylor's University"} affiliation, reviews, and
-                    completed-transaction reliability.
+                    Your profile now displays a student verification badge. Your institution,
+                    student email, and ID image are not shared with other users.
                   </p>
                   <p className="mx-auto mt-3 max-w-sm text-[10px] leading-5 text-[#718078]">
                     This reliability information helps others evaluate your account, but it is not a

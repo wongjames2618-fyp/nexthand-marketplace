@@ -1,5 +1,8 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, FieldAccess } from 'payload'
 import { isAppUser } from '@/access/appUsers'
+
+const privateIdentityRead: FieldAccess = ({ req, id }) =>
+  req.user?.collection === 'admins' || (isAppUser(req.user) && req.user?.id === id)
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -14,9 +17,21 @@ export const Users: CollectionConfig = {
   },
   access: {
     create: () => true,
-    read: () => true,
+    read: ({ req }) => {
+      if (req.user?.collection === 'admins') return true
+      if (isAppUser(req.user)) return { id: { equals: req.user!.id } }
+      return false
+    },
     update: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
     delete: ({ req, id }) => isAppUser(req.user) && req.user?.id === id,
+  },
+  hooks: {
+    beforeChange: [
+      ({ data, operation }) => {
+        if (operation === 'create') data.studentVerificationRequired = true
+        return data
+      },
+    ],
   },
   fields: [
     {
@@ -56,18 +71,25 @@ export const Users: CollectionConfig = {
       name: 'verificationMethod',
       type: 'select',
       options: ['email', 'phone', 'identity'],
-      access: { create: () => false, update: () => false },
+      access: { create: () => false, read: privateIdentityRead, update: () => false },
     },
     {
       name: 'verifiedAt',
       type: 'date',
-      access: { create: () => false, update: () => false },
+      access: { create: () => false, read: privateIdentityRead, update: () => false },
     },
     {
       name: 'university',
       type: 'text',
       maxLength: 100,
-      access: { create: () => false, update: () => false },
+      access: { create: () => false, read: privateIdentityRead, update: () => false },
+    },
+    {
+      name: 'studentVerificationRequired',
+      type: 'checkbox',
+      defaultValue: false,
+      saveToJWT: true,
+      access: { create: () => false, read: privateIdentityRead, update: () => false },
     },
     {
       name: 'accountStatus',

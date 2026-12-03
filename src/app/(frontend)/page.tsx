@@ -42,6 +42,7 @@ function displayLocation(value: unknown) {
 function toListingCard(
   doc: Record<string, unknown>,
   sellerProfiles: Map<string, Record<string, unknown>>,
+  sellers: Map<string, Record<string, unknown>>,
 ): ListingCard {
   const images = Array.isArray(doc.images)
     ? doc.images.flatMap((image) => {
@@ -57,10 +58,7 @@ function toListingCard(
         ]
       })
     : []
-  const seller =
-    doc.seller && typeof doc.seller === 'object'
-      ? (doc.seller as Record<string, unknown>)
-      : undefined
+  const seller = sellers.get(relationID(doc.seller))
   const suggested =
     doc.suggestedPrice && typeof doc.suggestedPrice === 'object'
       ? (doc.suggestedPrice as Record<string, unknown>)
@@ -91,7 +89,7 @@ function toListingCard(
       rating: Number(seller?.rating) || 0,
       reviewCount: Number(seller?.reviewCount) || 0,
       verificationStatus: String(seller?.verificationStatus ?? 'unverified'),
-      university: String(seller?.university ?? ''),
+      university: '',
       completedTransactionCount: Number(seller?.completedTransactionCount) || 0,
       sellerName: String(sellerProfile?.sellerName ?? seller?.displayName ?? 'NextHand seller'),
       experience: String(sellerProfile?.experience ?? 'legacy'),
@@ -136,6 +134,32 @@ export default async function HomePage() {
       where: { status: { equals: 'approved' } },
     }),
   ])
+  const sellerIDs = [...new Set(listingResult.docs.map((listing) => relationID(listing.seller)))]
+  const publicUsers = sellerIDs.length
+    ? await payload.find({
+        collection: 'users',
+        overrideAccess: true,
+        depth: 0,
+        limit: 100,
+        where: { id: { in: sellerIDs } },
+        select: {
+          displayName: true,
+          username: true,
+          location: true,
+          rating: true,
+          reviewCount: true,
+          verificationStatus: true,
+          completedTransactionCount: true,
+          createdAt: true,
+        },
+      })
+    : { docs: [] }
+  const sellers = new Map(
+    publicUsers.docs.map((seller) => [
+      String(seller.id),
+      seller as unknown as Record<string, unknown>,
+    ]),
+  )
   const sellerProfiles = new Map(
     publicSellerResult.docs.map((profile) => [
       relationID(profile.user),
@@ -143,7 +167,7 @@ export default async function HomePage() {
     ]),
   )
   const listings = listingResult.docs.map((doc) =>
-    toListingCard(doc as unknown as Record<string, unknown>, sellerProfiles),
+    toListingCard(doc as unknown as Record<string, unknown>, sellerProfiles, sellers),
   )
 
   let favoriteIds: string[] = []
@@ -259,6 +283,7 @@ export default async function HomePage() {
         bio: user.bio ?? '',
         verificationStatus: user.verificationStatus ?? 'unverified',
         university: user.university ?? '',
+        studentVerificationRequired: user.studentVerificationRequired === true,
         rating: user.rating ?? 0,
         reviewCount: user.reviewCount ?? 0,
         completedTransactionCount: user.completedTransactionCount ?? 0,

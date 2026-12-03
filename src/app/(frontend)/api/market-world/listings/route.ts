@@ -37,6 +37,9 @@ function listingCondition(value: string): 'new' | 'like-new' | 'good' | 'fair' {
 async function sellerStatus() {
   const user = await appAuth.currentUser()
   if (!user) return { user: null, approved: false }
+  if (user.studentVerificationRequired && user.verificationStatus !== 'verified') {
+    return { user, approved: false }
+  }
 
   const payload = await getPayload({ config })
   const profiles = await payload.find({

@@ -67,9 +67,27 @@ export async function GET() {
     sort: '-createdAt',
     where: { status: { equals: 'active' } },
   })
+  const sellerIDs = [...new Set(result.docs.map((listing) => relationID(listing.seller)))]
+  const publicUsers = sellerIDs.length
+    ? await payload.find({
+        collection: 'users',
+        overrideAccess: true,
+        depth: 0,
+        limit: 100,
+        where: { id: { in: sellerIDs } },
+        select: {
+          displayName: true,
+          username: true,
+          rating: true,
+          reviewCount: true,
+          verificationStatus: true,
+        },
+      })
+    : { docs: [] }
+  const sellers = new Map(publicUsers.docs.map((seller) => [String(seller.id), seller]))
 
   const listings = result.docs.map((listing) => {
-    const seller = listing.seller && typeof listing.seller === 'object' ? listing.seller : undefined
+    const seller = sellers.get(relationID(listing.seller))
     const image = Array.isArray(listing.images)
       ? listing.images.find((entry) => entry && typeof entry === 'object' && entry.url)
       : undefined

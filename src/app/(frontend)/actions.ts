@@ -9,6 +9,7 @@ export type ActionResult = {
   message: string
   fieldErrors?: Record<string, string>
   sellerApproved?: boolean
+  verificationRequired?: boolean
   user?: {
     id: string
     displayName: string
@@ -17,6 +18,7 @@ export type ActionResult = {
     bio: string
     verificationStatus: string
     university: string
+    studentVerificationRequired: boolean
     rating: number
     reviewCount: number
     completedTransactionCount: number
@@ -32,6 +34,7 @@ function actionUser(user: {
   bio?: string | null
   verificationStatus?: string | null
   university?: string | null
+  studentVerificationRequired?: boolean | null
   rating?: number | null
   reviewCount?: number | null
   completedTransactionCount?: number | null
@@ -45,6 +48,7 @@ function actionUser(user: {
     bio: user.bio ?? '',
     verificationStatus: user.verificationStatus ?? 'unverified',
     university: user.university ?? '',
+    studentVerificationRequired: user.studentVerificationRequired === true,
     rating: user.rating ?? 0,
     reviewCount: user.reviewCount ?? 0,
     completedTransactionCount: user.completedTransactionCount ?? 0,
@@ -142,7 +146,12 @@ export async function signupAction(formData: FormData): Promise<ActionResult> {
       },
     })
     const user = await appAuth.login(email, password)
-    return { ok: true, message: 'Your NextHand account is ready.', user: actionUser(user) }
+    return {
+      ok: true,
+      message: 'Account created. Complete the private student check to continue.',
+      verificationRequired: true,
+      user: actionUser(user),
+    }
   } catch (error) {
     return {
       ok: false,
@@ -185,6 +194,14 @@ export async function checkSellerIdentityAction(): Promise<ActionResult> {
   if (!user) {
     return { ok: false, message: 'Sign in before applying to sell.', sellerApproved: false }
   }
+  if (user.studentVerificationRequired && user.verificationStatus !== 'verified') {
+    return {
+      ok: false,
+      message: 'Complete the private student verification before registering to sell.',
+      sellerApproved: false,
+      verificationRequired: true,
+    }
+  }
 
   const payload = await getPayload({ config })
   const profiles = await payload.find({
@@ -211,6 +228,13 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
   const user = await appAuth.currentUser()
   if (!user) {
     return { ok: false, message: 'Sign in before publishing a listing.' }
+  }
+  if (user.studentVerificationRequired && user.verificationStatus !== 'verified') {
+    return {
+      ok: false,
+      message: 'Complete the private student verification before publishing.',
+      verificationRequired: true,
+    }
   }
 
   const title = text(formData, 'title', 100)
@@ -653,6 +677,13 @@ export async function submitSellerIdentityAction(formData: FormData): Promise<Ac
   if (!user) {
     return { ok: false, message: 'Sign in before applying to sell.' }
   }
+  if (user.studentVerificationRequired && user.verificationStatus !== 'verified') {
+    return {
+      ok: false,
+      message: 'Complete the private student verification before registering to sell.',
+      verificationRequired: true,
+    }
+  }
   const sellerName = text(formData, 'sellerName', 80)
   const experience = text(formData, 'experience', 30)
   const sellingStory = text(formData, 'sellingStory', 1200)
@@ -775,11 +806,47 @@ export async function updateProfileAction(formData: FormData): Promise<ActionRes
   }
 }
 
-export async function verifyStudentAction(): Promise<ActionResult> {
+export async function verifyStudentAction(formData: FormData): Promise<ActionResult> {
   const user = await appAuth.currentUser()
   if (!user) {
     return { ok: false, message: 'Sign in before starting student verification.' }
   }
+
+  const university = text(formData, 'university', 100)
+  const studentEmail = text(formData, 'studentEmail', 160).toLowerCase()
+  const studentId = formData.get('studentId')
+  const fieldErrors: Record<string, string> = {}
+  const approvedUniversities = new Set([
+    "Taylor's University",
+    'Universiti Malaya',
+    'Universiti Teknologi Malaysia',
+    'Universiti Putra Malaysia',
+    'Universiti Teknologi MARA',
+    'Sunway University',
+    'Monash University Malaysia',
+    'Other Malaysian institution',
+  ])
+
+  if (!approvedUniversities.has(university)) {
+    fieldErrors.university = 'Choose your university or institution.'
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(studentEmail)) {
+    fieldErrors.studentEmail = 'Enter your university-issued email address.'
+  }
+  if (!(studentId instanceof File) || studentId.size === 0) {
+    fieldErrors.studentId = 'Select a clear image of your student ID.'
+  } else {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(studentId.type)) {
+      fieldErrors.studentId = 'Use a JPG, PNG, or WebP image.'
+    }
+    if (studentId.size > 5 * 1024 * 1024) {
+      fieldErrors.studentId = 'Choose an image smaller than 5 MB.'
+    }
+  }
+  if (Object.keys(fieldErrors).length) {
+    return { ok: false, message: 'Review the verification details.', fieldErrors }
+  }
+
   try {
     const payload = await getPayload({ config })
     const updated = await payload.update({
@@ -789,14 +856,15 @@ export async function verifyStudentAction(): Promise<ActionResult> {
       user,
       data: {
         verificationStatus: 'verified',
-        verificationMethod: 'email',
+        verificationMethod: 'identity',
         verifiedAt: new Date().toISOString(),
-        university: "Taylor's University",
+        university,
+        studentVerificationRequired: false,
       },
     })
     return {
       ok: true,
-      message: "Student status verified for Taylor's University.",
+      message: 'Student status verified. Your identity details remain private.',
       user: actionUser(updated),
     }
   } catch {

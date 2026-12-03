@@ -470,9 +470,9 @@ export default function MarketplaceApp({
   const [prototypeVerified, setPrototypeVerified] = useState(
     currentUser?.verificationStatus === 'verified',
   )
-  const [verificationStep, setVerificationStep] = useState<'intro' | 'checking' | 'verified'>(
-    currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
-  )
+  const [verificationStep, setVerificationStep] = useState<
+    'intro' | 'provider' | 'checking' | 'verified'
+  >(currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro')
   const [aiAnalyzing, setAiAnalyzing] = useState(false)
   const [aiSuggestion, setAiSuggestion] = useState<AIListingSuggestion | null>(null)
   const [aiError, setAiError] = useState('')
@@ -649,6 +649,14 @@ export default function MarketplaceApp({
       setPanel(approved ? 'sell' : 'seller')
     })
   }
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('open') !== 'seller') return
+    window.history.replaceState({}, '', window.location.pathname)
+    openSelling()
+    // This bridge runs once when Market World returns to the seller application.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function runPrototypeImageSearch(files: FileList | null) {
     const file = files?.[0]
@@ -3239,13 +3247,51 @@ export default function MarketplaceApp({
                     </div>
                   ))}
                 </div>
-                <label className="mt-5 grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
-                  Select an identity image
-                  <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
-                </label>
+                <button
+                  className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18392f] text-sm font-bold text-white"
+                  onClick={() => setVerificationStep('provider')}
+                >
+                  Continue to SheerID
+                  <Icon name="chevron" className="size-4" />
+                </button>
+                <p className="mt-3 text-center text-[10px] leading-5 text-[#718078]">
+                  Demonstration only. No information is sent to SheerID.
+                </p>
+              </>
+            )}
+            {verificationStep === 'provider' && (
+              <div className="rounded-2xl border border-[#18392f]/10 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between gap-3 border-b border-[#18392f]/10 pb-4">
+                  <div>
+                    <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+                      Demo verification handoff
+                    </p>
+                    <h2 className="mt-1 font-serif text-3xl">SheerID</h2>
+                  </div>
+                  <span className="rounded-full bg-[#f4efe5] px-3 py-1 text-[9px] font-bold">
+                    Student
+                  </span>
+                </div>
+                <p className="mt-5 text-sm leading-6 text-[#52705e]">
+                  Confirm your university enrollment to unlock a verified student badge on NextHand.
+                </p>
+                <div className="mt-5 grid gap-3">
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    University
+                    <input
+                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                      value="Taylor's University"
+                      readOnly
+                    />
+                  </label>
+                  <label className="grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
+                    Select a student ID image
+                    <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
+                  </label>
+                </div>
                 <button
                   disabled={isPending}
-                  className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white"
+                  className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white disabled:opacity-60"
                   onClick={() => {
                     setVerificationStep('checking')
                     startTransition(async () => {
@@ -3255,15 +3301,24 @@ export default function MarketplaceApp({
                         setPrototypeVerified(true)
                         setVerificationStep('verified')
                       } else {
-                        setVerificationStep('intro')
+                        setVerificationStep('provider')
                       }
                       finish(result)
                     })
                   }}
                 >
-                  {isPending ? 'Checking student status…' : 'Run prototype verification'}
+                  {isPending ? 'Checking student status…' : 'Verify student status'}
                 </button>
-              </>
+                <button
+                  className="mt-3 w-full text-xs font-bold text-[#52705e]"
+                  onClick={() => setVerificationStep('intro')}
+                >
+                  Back to NextHand
+                </button>
+                <p className="mt-4 text-center text-[9px] leading-4 text-[#718078]">
+                  This screen simulates a third-party SheerID redirect for demonstration purposes.
+                </p>
+              </div>
             )}
             {verificationStep === 'checking' && (
               <div className="grid min-h-72 place-items-center text-center">

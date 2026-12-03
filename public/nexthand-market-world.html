@@ -731,11 +731,29 @@
               class="w-full px-3 py-2 rounded-xl border border-[#E5E0D8] bg-white text-xs resize-none"></textarea>
           </div>
 
-          <button type="button" onclick="publishNewBoothToStreet()" class="w-full py-3 rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow cursor-pointer">
+          <button id="market-world-publish-button" type="button" onclick="publishNewBoothToStreet()" class="w-full py-3 rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
             🚀 Publish &amp; Place 3D Item on My NextHand Booth
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Shared Payload seller-identity gate -->
+  <div id="seller-gate-modal" class="hidden fixed inset-0 z-[70] bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl border border-[#E5E0D8] bg-[#FAF8F5] p-6 text-center shadow-2xl">
+      <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-amber-100 text-xl">✓</span>
+      <p class="mt-5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#15803D]">Seller identity required</p>
+      <h2 class="mt-2 text-2xl font-extrabold text-[#1C1B19]">Register before listing.</h2>
+      <p class="mt-3 text-sm leading-6 text-stone-600">
+        Market World and the main marketplace use the same Payload seller profile. Sign in and complete the seller identity application before publishing from either page.
+      </p>
+      <button type="button" onclick="openSellerIdentityApplication()" class="mt-6 w-full rounded-xl bg-[#15803D] px-4 py-3 text-sm font-bold text-white shadow hover:bg-emerald-800">
+        Open seller identity application
+      </button>
+      <button type="button" onclick="closeSellerGateModal()" class="mt-3 w-full px-4 py-2 text-xs font-bold text-stone-600">
+        Continue browsing
+      </button>
     </div>
   </div>
 
@@ -1183,7 +1201,7 @@
     function isAnyOverlayOpen() {
       const ids = [
         'booth-catalog-modal', 'product-detail-modal', 'chat-modal',
-        'checkout-modal', 'sell-ai-modal', 'directory-modal',
+        'checkout-modal', 'sell-ai-modal', 'seller-gate-modal', 'directory-modal',
         'saved-modal', 'share-modal', 'report-modal',
         'comment-board-modal', 'help-modal'
       ];
@@ -3180,7 +3198,21 @@
     let aiCanvasMetrics = null;
     let aiIsAnalyzing = false;
 
-    function openSellAIModal() {
+    async function openSellAIModal() {
+      try {
+        const response = await fetch('/api/market-world/listings', {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store'
+        });
+        const status = await response.json();
+        if (!response.ok || !status.signedIn || !status.sellerApproved) {
+          document.getElementById('seller-gate-modal').classList.remove('hidden');
+          return;
+        }
+      } catch {
+        showToast('Seller status could not be checked. Please try again.');
+        return;
+      }
       const myBooth = boothsData.find((b) => b.id === 'booth_my_stall');
       if (myBooth && myBooth.products.length >= 5) {
         showToast('Your 3D Booth shelf is full (5/5 items)! Click your booth to inspect.');
@@ -3189,6 +3221,64 @@
       document.getElementById('sell-ai-modal').classList.remove('hidden');
     }
     function closeSellAIModal() { document.getElementById('sell-ai-modal').classList.add('hidden'); }
+    function closeSellerGateModal() { document.getElementById('seller-gate-modal').classList.add('hidden'); }
+    function openSellerIdentityApplication() {
+      window.top.location.href = '/?open=seller';
+    }
+
+    async function publishNewBoothToStreet() {
+      const button = document.getElementById('market-world-publish-button');
+      const title = document.getElementById('ai-out-title').value.trim();
+      const description = document.getElementById('ai-out-desc').value.trim();
+      const price = document.getElementById('ai-out-price').value;
+      const imageBlob = aiNormalizedBlob || aiUploadedFile;
+
+      if (!imageBlob) {
+        showToast('Add and analyze a product photo before publishing.');
+        return;
+      }
+      if (title.length < 3 || description.length < 20 || !price) {
+        showToast('Review the title, description, and selling price before publishing.');
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Publishing to NextHand CMS…';
+      try {
+        const data = new FormData();
+        const imageName = aiUploadedFilename.replace(/\.[^.]+$/, '') || 'market-world-product';
+        const imageFile = imageBlob instanceof File
+          ? imageBlob
+          : new File([imageBlob], `${imageName}.jpg`, { type: 'image/jpeg' });
+        data.append('image', imageFile);
+        data.append('title', title);
+        data.append('description', description);
+        data.append('brand', document.getElementById('ai-out-brand').value);
+        data.append('category', document.getElementById('ai-out-category').value);
+        data.append('condition', document.getElementById('ai-out-condition').value);
+        data.append('originalPrice', document.getElementById('ai-out-orig-price').value);
+        data.append('productAgeMonths', document.getElementById('ai-out-age').value);
+        data.append('demandLevel', document.getElementById('ai-out-demand').value);
+        data.append('price', price);
+        data.append('location', document.getElementById('ai-out-location').value);
+
+        const response = await fetch('/api/market-world/listings', { method: 'POST', body: data });
+        const result = await response.json().catch(() => ({}));
+        if (response.status === 401 || response.status === 403) {
+          closeSellAIModal();
+          document.getElementById('seller-gate-modal').classList.remove('hidden');
+          return;
+        }
+        if (!response.ok) throw new Error(result.error || 'Listing could not be published.');
+
+        sessionStorage.setItem('nexthand-market-world-notice', `${result.title} is live in Market World.`);
+        window.location.reload();
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Listing could not be published.');
+        button.disabled = false;
+        button.textContent = '🚀 Publish & Place 3D Item on My NextHand Booth';
+      }
+    }
 
     function appendAILog(logEl, text, className = '') {
       const line = document.createElement('div');
@@ -3704,6 +3794,11 @@
     window.onload = async function () {
       await loadLiveMarketplaceListings();
       initMainThreeScene();
+      const notice = sessionStorage.getItem('nexthand-market-world-notice');
+      if (notice) {
+        sessionStorage.removeItem('nexthand-market-world-notice');
+        showToast(notice);
+      }
       if (typeof animate === 'function' && scene && camera && renderer) {
         animate();
       }

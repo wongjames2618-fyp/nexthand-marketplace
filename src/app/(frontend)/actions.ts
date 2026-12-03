@@ -776,13 +776,17 @@ export async function updateProfileAction(formData: FormData): Promise<ActionRes
 }
 
 export async function verifyStudentAction(): Promise<ActionResult> {
-  const user = await prototypeUser()
+  const user = await appAuth.currentUser()
+  if (!user) {
+    return { ok: false, message: 'Sign in before starting student verification.' }
+  }
   try {
     const payload = await getPayload({ config })
     const updated = await payload.update({
       collection: 'users',
       id: user.id,
       overrideAccess: true,
+      user,
       data: {
         verificationStatus: 'verified',
         verificationMethod: 'email',

@@ -127,6 +127,9 @@ type AIListingSuggestion = {
   visualLabels: Array<{ className: string; probability: number }>
   source: 'gemini' | 'deepseek' | 'local-fallback'
   warning: string
+  searchGrounded: boolean
+  researchSummary: string
+  marketSources: Array<{ title: string; url: string }>
 }
 
 type IconName =
@@ -2258,8 +2261,9 @@ export default function MarketplaceApp({
                     {aiAnalyzing ? 'Analyzing first photo…' : 'Analyze first photo with AI'}
                   </button>
                   <p className="text-center text-[9px] leading-4 text-[#718078]">
-                    Your first photo is sent through NextHand&apos;s secure server to Gemini for
-                    multimodal analysis. The API key is never exposed in the browser.
+                    Your first photo is securely analysed, then Malaysian retail and resale
+                    references are researched when live search is available. API keys are never
+                    exposed in the browser.
                   </p>
                 </div>
               )}
@@ -2267,7 +2271,7 @@ export default function MarketplaceApp({
                 <div className="rounded-xl border border-[#d8704b]/25 bg-[#d8704b]/8 p-4">
                   <div className="flex items-center gap-2">
                     <Icon name="spark" className="size-4 text-[#d8704b]" />
-                    <p className="text-xs font-extrabold">Gemini product image analysis</p>
+                    <p className="text-xs font-extrabold">AI product and market analysis</p>
                     <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
                       {aiSuggestion?.source === 'gemini'
                         ? 'Gemini multimodal'
@@ -2280,7 +2284,8 @@ export default function MarketplaceApp({
                   </div>
                   {aiAnalyzing ? (
                     <p className="mt-3 text-xs text-[#52705e]">
-                      Securely analysing visual clues, category, condition, and likely item details…
+                      Analysing visual clues, identifying the product, then researching Malaysian
+                      retail and second-hand prices…
                     </p>
                   ) : aiError ? (
                     <p className="mt-3 rounded-lg bg-red-50 p-3 text-xs text-red-700">{aiError}</p>
@@ -2291,6 +2296,15 @@ export default function MarketplaceApp({
                           <div>
                             <dt className="inline font-bold text-[#18392f]">Title: </dt>
                             <dd className="inline">{aiSuggestion.title}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Market research: </dt>
+                            <dd className="inline">
+                              {aiSuggestion.searchGrounded
+                                ? aiSuggestion.researchSummary ||
+                                  `${aiSuggestion.marketSources.length} live references checked.`
+                                : 'No live references available; this is an AI estimate.'}
+                            </dd>
                           </div>
                           <div>
                             <dt className="inline font-bold text-[#18392f]">Category: </dt>
@@ -2347,6 +2361,24 @@ export default function MarketplaceApp({
                             </dd>
                           </div>
                         </dl>
+                        {aiSuggestion.marketSources.length > 0 && (
+                          <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-[10px] leading-5 text-sky-900">
+                            <strong>Market references:</strong>{' '}
+                            {aiSuggestion.marketSources.map((source, index) => (
+                              <span key={source.url}>
+                                {index > 0 && ' · '}
+                                <a
+                                  className="font-bold underline underline-offset-2"
+                                  href={source.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {source.title}
+                                </a>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         {aiSuggestion.missingDetails.length > 0 && (
                           <div className="mt-3 rounded-lg bg-[#efb856]/20 p-3 text-[10px] leading-5 text-[#6f4a0b]">
                             <strong>Before publishing:</strong>{' '}

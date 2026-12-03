@@ -3598,11 +3598,15 @@
           check: result.missingDetails?.length
             ? `Before publishing: ${result.missingDetails.join(' • ')}`
             : 'Image analysis complete. Review every field before publishing.',
-          searchGrounded: false,
-          marketSources: []
+          searchGrounded: Boolean(result.searchGrounded),
+          marketSources: (result.marketSources || []).map((source) =>
+            typeof source === 'string' ? source : source.title
+          )
         }, notes);
         log.innerHTML += `<div>[2/3] ${result.source === 'gemini' ? 'Gemini inspected the actual image' : 'Fallback analysis completed'}.</div>`;
-        log.innerHTML += '<div>[3/3] Editable product details and RM price range populated.</div>';
+        log.innerHTML += result.searchGrounded
+          ? `<div>[3/3] Live Malaysian market references checked and editable RM pricing populated.</div>`
+          : '<div>[3/3] Editable AI-estimated RM price range populated; live references were unavailable.</div>';
         if (result.warning) log.innerHTML += `<div class="text-amber-300">[i] ${result.warning}</div>`;
         pill.textContent = result.source === 'gemini' ? 'Gemini Vision Ready' : 'Fallback Draft Ready';
         pill.className = result.source === 'gemini'

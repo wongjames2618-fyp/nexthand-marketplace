@@ -562,7 +562,7 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto custom-scroll text-xs">
-        <!-- Left Panel: Image Upload + DeepSeek Brand/Model/Price Inspector -->
+        <!-- Left Panel: Image Upload + Product Details -->
         <div class="md:col-span-5 p-4 sm:p-5 bg-[#F5F2EC] border-b md:border-b-0 md:border-r border-[#E5E0D8] space-y-3">
           <div class="space-y-1.5">
             <label class="block font-bold text-[#1C1B19]">1. Upload Product Photo</label>
@@ -583,7 +583,7 @@
           </div>
 
           <button type="button" onclick="runMultimodalAIAnalysis()" class="w-full py-2.5 rounded-xl bg-[#1C1B19] hover:bg-stone-800 text-white font-bold shadow cursor-pointer">
-            ✨ Run Multimodal Vision &amp; Price AI
+            Analyze product &amp; suggest price
           </button>
 
           <div id="ai-progress-log" class="hidden p-2.5 rounded-xl bg-[#1C1B19] text-emerald-300 font-mono text-[10px] space-y-1"></div>
@@ -3169,13 +3169,15 @@
       showToast(`1st-Person View: Reading ${b.name}'s 3D Comment Board`);
     }
 
-    // =========================================================================
+// =========================================================================
     // 13. STRONG AI: MULTIMODAL BRAND, MODEL, SPECS & SMART LISTING GENERATOR
     // =========================================================================
     let aiUploadedDataURL = null;
     let aiUploadedFile = null;
+    let aiNormalizedBlob = null;
     let aiUploadedFilename = '';
     let aiCanvasMetrics = null;
+    let aiIsAnalyzing = false;
 
     function openSellAIModal() {
       const myBooth = boothsData.find((b) => b.id === 'booth_my_stall');
@@ -3186,6 +3188,13 @@
       document.getElementById('sell-ai-modal').classList.remove('hidden');
     }
     function closeSellAIModal() { document.getElementById('sell-ai-modal').classList.add('hidden'); }
+
+    function appendAILog(logEl, text, className = '') {
+      const line = document.createElement('div');
+      if (className) line.className = className;
+      line.textContent = text;
+      logEl.appendChild(line);
+    }
 
     function recalculateSmartPrice(userEdited = false) {
       const orig = parseFloat(document.getElementById('ai-out-orig-price').value);
@@ -3214,15 +3223,14 @@
       if (!file) return;
       aiUploadedFilename = file.name || '';
       aiUploadedFile = file;
+      aiNormalizedBlob = null;
       const reader = new FileReader();
       reader.onload = (ev) => {
         const rawDataUrl = ev.target.result;
 
         const img = new Image();
         img.onload = () => {
-          // Convert any format (AVIF, WEBP, PNG, huge phone photo) into a clean JPEG (max 900px)
-          // so Python Pillow & Windows Native OCR can always decode it reliably
-          const maxSide = 900;
+          const maxSide = 1200;
           const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
           const targetW = Math.max(1, Math.round(img.width * scale));
           const targetH = Math.max(1, Math.round(img.height * scale));
@@ -3234,11 +3242,18 @@
           normCtx.fillRect(0, 0, targetW, targetH);
           normCtx.drawImage(img, 0, 0, targetW, targetH);
           aiUploadedDataURL = normCanvas.toDataURL('image/jpeg', 0.86);
+          normCanvas.toBlob((blob) => { aiNormalizedBlob = blob; }, 'image/jpeg', 0.86);
 
-          document.getElementById('ai-preview-container').innerHTML = `
-            <img src="${aiUploadedDataURL}" class="max-h-24 rounded-xl object-contain mb-1" />
-            <span class="text-[10px] font-semibold text-[#15803D] truncate max-w-[200px]">Loaded: ${file.name}</span>
-          `;
+          const preview = document.getElementById('ai-preview-container');
+          preview.innerHTML = '';
+          const previewImg = document.createElement('img');
+          previewImg.src = aiUploadedDataURL;
+          previewImg.className = 'max-h-24 rounded-xl object-contain mb-1';
+          const previewLabel = document.createElement('span');
+          previewLabel.className = 'text-[10px] font-semibold text-[#15803D] truncate max-w-[200px]';
+          previewLabel.textContent = `Loaded: ${file.name}`;
+          preview.appendChild(previewImg);
+          preview.appendChild(previewLabel);
 
           // Sample 64x64 pixel telemetry
           const c = document.createElement('canvas');
@@ -3264,9 +3279,12 @@
         };
         img.onerror = () => {
           aiUploadedDataURL = rawDataUrl;
-          document.getElementById('ai-preview-container').innerHTML = `
-            <span class="text-[10px] font-semibold text-amber-800 truncate max-w-[200px]">Loaded: ${file.name}</span>
-          `;
+          const preview = document.getElementById('ai-preview-container');
+          preview.innerHTML = '';
+          const previewLabel = document.createElement('span');
+          previewLabel.className = 'text-[10px] font-semibold text-amber-800 truncate max-w-[200px]';
+          previewLabel.textContent = `Loaded: ${file.name}`;
+          preview.appendChild(previewLabel);
         };
         img.src = rawDataUrl;
       };
@@ -3461,12 +3479,15 @@
         ? requestedModel
         : 'storage_box';
 
+      const origVal = Number(res.origPrice ?? res.original_price ?? 0);
+      const ageVal = Number(res.age ?? res.age_months ?? 0);
+
       document.getElementById('ai-out-condition').value = res.cond || res.condition || 'Good';
-      document.getElementById('ai-out-orig-price').value = res.origPrice || res.original_price || 150;
-      document.getElementById('ai-out-age').value = res.age || res.age_months || 6;
+      document.getElementById('ai-out-orig-price').value = origVal > 0 ? Math.round(origVal) : '';
+      document.getElementById('ai-out-age').value = ageVal > 0 ? Math.round(ageVal) : '';
       document.getElementById('ai-out-demand').value = res.demand || 'Medium';
-      document.getElementById('ai-out-price').value = res.price || 80;
-      document.getElementById('ai-out-range').textContent = res.range || 'RM 70 – RM 95';
+      document.getElementById('ai-out-price').value = res.price > 0 ? Math.round(res.price) : '';
+      document.getElementById('ai-out-range').textContent = res.range || 'RM -- – RM --';
       document.getElementById('ai-out-price-reason').textContent = res.priceReason || res.price_reason || '';
       document.getElementById('ai-out-checklist').textContent = res.check || res.checklist || '';
       document.getElementById('ai-out-desc').value = `${baseDesc}${extra}`;
@@ -3474,11 +3495,54 @@
       // Show whether pricing used live Google Search Grounding or AI knowledge
       const gBadge = document.getElementById('ai-grounding-badge');
       const srcBox = document.getElementById('ai-out-sources');
+      srcBox.innerHTML = '';
+
       if (res.searchGrounded) {
         gBadge.textContent = '🌐 Live Google Search';
         gBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900';
-        if (res.marketSources && res.marketSources.length > 0) {
-          srcBox.textContent = `Market references checked: ${res.marketSources.join(' • ')}`;
+
+        const hasSummary = Boolean(res.researchSummary);
+        const hasSources = Array.isArray(res.marketSources) && res.marketSources.length > 0;
+
+        if (hasSummary || hasSources) {
+          if (hasSummary) {
+            const summaryEl = document.createElement('div');
+            summaryEl.className = 'font-medium text-sky-950 mb-1';
+            summaryEl.textContent = res.researchSummary;
+            srcBox.appendChild(summaryEl);
+          }
+
+          if (hasSources) {
+            const labelEl = document.createElement('span');
+            labelEl.className = 'font-bold mr-1';
+            labelEl.textContent = 'Market references checked:';
+            srcBox.appendChild(labelEl);
+
+            res.marketSources.forEach((source, idx) => {
+              const title = typeof source === 'string' ? source : (source.title || source.url || 'Source');
+              const rawUrl = typeof source === 'object' && source && typeof source.url === 'string' ? source.url : '';
+              const isSafeUrl = /^https?:\/\//i.test(rawUrl);
+
+              if (idx > 0) {
+                srcBox.appendChild(document.createTextNode(' • '));
+              }
+
+              if (isSafeUrl) {
+                const a = document.createElement('a');
+                a.href = rawUrl;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'underline font-semibold hover:text-sky-950';
+                a.textContent = title;
+                srcBox.appendChild(a);
+              } else {
+                const span = document.createElement('span');
+                span.textContent = title;
+                srcBox.appendChild(span);
+              }
+            });
+          }
+
           srcBox.classList.remove('hidden');
         } else {
           srcBox.classList.add('hidden');
@@ -3490,97 +3554,80 @@
       }
     }
 
-    const DIRECT_ALLOWED_CATEGORIES = [
-      'Electronics & Gadgets', 'Smartphones & Tablets', 'Computers & Monitors',
-      'Peripherals & Gaming', 'Audio & Music', 'Photography & Cameras',
-      'Home Appliances', 'Furniture & Living', 'Fashion & Apparel',
-      'Books & Study Gear', 'Bags & Accessories', 'Sports & Lifestyle'
-    ];
-
-    const DIRECT_ALLOWED_3D_MODELS = [
-      'desk_lamp', 'monitor', 'laptop_stand', 'textbook_stack', 'study_chair',
-      'acoustic_guitar', 'mini_fridge', 'mech_keyboard', 'coffee_maker',
-      'headphones', 'tablet_stylus', 'gaming_mouse', 'electric_kettle',
-      'desk_fan', 'backpack', 'camera', 'speaker', 'rice_cooker',
-      'table_organizer', 'storage_box', 'smartphone', 'apparel'
-    ];
-
-    function normalizeDirectCategory(rawCat, modelType, title) {
-      const exact = DIRECT_ALLOWED_CATEGORIES.find((c) => c.toLowerCase() === String(rawCat || '').trim().toLowerCase());
-      if (exact) return exact;
-      const text = `${rawCat || ''} ${modelType || ''} ${title || ''}`.toLowerCase();
-      if (/(iphone|samsung|galaxy|pixel|xiaomi|oppo|vivo|phone|smartphone|ipad|tablet)/.test(text)) return 'Smartphones & Tablets';
-      if (/(shirt|t-shirt|tee|hoodie|jacket|dress|pants|jeans|apparel|fashion|cloth|shoe|sneaker)/.test(text)) return 'Fashion & Apparel';
-      if (/(monitor|laptop|macbook|desktop|pc|computer)/.test(text)) return 'Computers & Monitors';
-      if (/(keyboard|mouse|gaming|controller|peripheral|headset)/.test(text)) return 'Peripherals & Gaming';
-      if (/(guitar|piano|headphone|earbud|speaker|audio|music|mic)/.test(text)) return 'Audio & Music';
-      if (/(camera|lens|fujifilm|canon|nikon|photography|gopro)/.test(text)) return 'Photography & Cameras';
-      if (/(fridge|kettle|rice|cooker|coffee|espresso|fan|blender|microwave|appliance|lamp)/.test(text)) return 'Home Appliances';
-      if (/(chair|table|desk|sofa|bed|shelf|furniture|storage|bin)/.test(text)) return 'Furniture & Living';
-      if (/(book|textbook|novel|stationery|organizer|study|calculator)/.test(text)) return 'Books & Study Gear';
-      if (/(bag|backpack|wallet|watch|luggage|accessories)/.test(text)) return 'Bags & Accessories';
-      if (/(sport|badminton|racket|bike|bicycle|dumbbell|gym|fitness)/.test(text)) return 'Sports & Lifestyle';
-      return 'Electronics & Gadgets';
-    }
-
-    function extractDirectJsonObject(rawText) {
-      const cleaned = String(rawText || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-      try {
-        return JSON.parse(cleaned);
-      } catch (_) {
-        const m = cleaned.match(/\{[\s\S]*\}/);
-        if (m) return JSON.parse(m[0]);
-        throw new Error('Invalid JSON returned by Vision AI');
-      }
-    }
-
-    function safeDirectInt(val, fallback) {
-      if (typeof val === 'number' && !isNaN(val)) return Math.round(val);
-      const m = String(val || '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
-      return m ? Math.round(parseFloat(m[0])) : fallback;
-    }
-
     async function runMultimodalAIAnalysis() {
+      if (aiIsAnalyzing) return;
       const log = document.getElementById('ai-progress-log');
       const pill = document.getElementById('ai-status-pill');
+      const runBtn = document.querySelector('button[onclick="runMultimodalAIAnalysis()"]');
       const notes = document.getElementById('ai-seller-notes')?.value.trim() || '';
       const locationVal = document.getElementById('ai-out-location').value;
 
       if (!aiUploadedFile) {
         log.classList.remove('hidden');
-        log.innerHTML = '<div class="text-amber-300">[!] Upload a product photo before starting Gemini analysis.</div>';
+        log.innerHTML = '';
+        appendAILog(log, '[!] Add a product photo to continue.', 'text-amber-300');
         pill.textContent = 'Photo Required';
         return;
       }
 
+      aiIsAnalyzing = true;
+      const prevBtnText = runBtn ? runBtn.textContent : '';
+      if (runBtn) {
+        runBtn.disabled = true;
+        runBtn.textContent = '⏳ Analyzing Image & Live MY Prices...';
+        runBtn.classList.add('opacity-70', 'cursor-not-allowed');
+      }
+
+      // Clear previous scan outputs immediately
       document.getElementById('ai-out-brand').value = '';
       document.getElementById('ai-out-model-name').value = '';
       document.getElementById('ai-out-title').value = '';
       document.getElementById('ai-out-specs').value = '';
+      document.getElementById('ai-out-orig-price').value = '';
+      document.getElementById('ai-out-age').value = '';
+      document.getElementById('ai-out-price').value = '';
+      document.getElementById('ai-out-desc').value = '';
       document.getElementById('ai-out-range').textContent = 'Scanning...';
       document.getElementById('ai-out-price-reason').textContent = '';
       document.getElementById('ai-grounding-badge').classList.add('hidden');
-      document.getElementById('ai-out-sources').classList.add('hidden');
-      document.getElementById('ai-out-checklist').textContent = 'Inspecting the uploaded product image...';
+      const srcBox = document.getElementById('ai-out-sources');
+      srcBox.innerHTML = '';
+      srcBox.classList.add('hidden');
+      document.getElementById('ai-out-checklist').textContent = 'Inspecting image & researching Malaysian market prices...';
 
       log.classList.remove('hidden');
-      log.innerHTML = '<div>[1/3] Securely sending the product photo to Gemini through NextHand...</div>';
+      log.innerHTML = '';
+      appendAILog(log, '[1/3] Reading product details from your photo...');
       pill.textContent = 'Analyzing...';
       pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold';
 
       try {
+        // Use canvas-compressed JPEG if original file exceeds 9 MB or lacks an image MIME type
+        const needsCompressedUpload =
+          aiNormalizedBlob &&
+          (aiUploadedFile.size > 9 * 1024 * 1024 || !aiUploadedFile.type.startsWith('image/'));
+        const uploadFile = needsCompressedUpload
+          ? new File([aiNormalizedBlob], `${aiUploadedFilename.replace(/\.[^.]+$/, '') || 'product'}.jpg`, { type: 'image/jpeg' })
+          : aiUploadedFile;
+
         const data = new FormData();
-        data.append('image', aiUploadedFile);
+        data.append('image', uploadFile);
         data.append('sellerNotes', [notes, `Preferred location: ${locationVal}`].filter(Boolean).join('. '));
-        data.append('imageMeta', `${aiUploadedFilename}; ${aiCanvasMetrics?.w || '?'}×${aiCanvasMetrics?.h || '?'}px; ${Math.round(aiUploadedFile.size / 1024)} KB`);
+        data.append('imageMeta', `${aiUploadedFilename}; ${aiCanvasMetrics?.w || '?'}×${aiCanvasMetrics?.h || '?'}px; ${Math.round(uploadFile.size / 1024)} KB`);
+
         const response = await fetch(NEXTHAND_AI_ENDPOINT, { method: 'POST', body: data });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Gemini image analysis failed');
+        let result;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error(`Server returned HTTP ${response.status}`);
+        }
+        if (!response.ok) throw new Error(result.error || 'Product analysis could not be completed');
 
         const conditionLabels = { new: 'Like New', 'like-new': 'Like New', good: 'Good', fair: 'Fair' };
         const midpoint = Math.round((result.priceLow + result.priceHigh) / 2);
         applyAIResultToForm({
-          provider: result.source === 'gemini' ? 'Gemini multimodal' : 'NextHand AI fallback',
+          provider: result.source === 'gemini' ? 'Product analysis' : 'Quick draft',
           brand: result.brand,
           modelName: result.modelName,
           title: result.title,
@@ -3599,16 +3646,24 @@
             ? `Before publishing: ${result.missingDetails.join(' • ')}`
             : 'Image analysis complete. Review every field before publishing.',
           searchGrounded: Boolean(result.searchGrounded),
+          researchSummary: result.researchSummary || '',
           marketSources: (result.marketSources || []).map((source) =>
-            typeof source === 'string' ? source : source.title
+            typeof source === 'string'
+              ? { title: source, url: '' }
+              : { title: source.title || source.url || 'Market Reference', url: source.url || '' }
           )
         }, notes);
-        log.innerHTML += `<div>[2/3] ${result.source === 'gemini' ? 'Gemini inspected the actual image' : 'Fallback analysis completed'}.</div>`;
-        log.innerHTML += result.searchGrounded
-          ? `<div>[3/3] Live Malaysian market references checked and editable RM pricing populated.</div>`
-          : '<div>[3/3] Editable AI-estimated RM price range populated; live references were unavailable.</div>';
-        if (result.warning) log.innerHTML += `<div class="text-amber-300">[i] ${result.warning}</div>`;
-        pill.textContent = result.source === 'gemini' ? 'Gemini Vision Ready' : 'Fallback Draft Ready';
+
+        appendAILog(log, `[2/3] ${result.source === 'gemini' ? 'Product details identified from the image.' : 'Quick draft prepared from the available details.'}`);
+        appendAILog(
+          log,
+          result.searchGrounded
+            ? '[3/3] Live Malaysian market references checked and editable RM pricing populated.'
+            : '[3/3] Editable AI-estimated RM price range populated; live references were unavailable.'
+        );
+        if (result.warning) appendAILog(log, `[i] ${result.warning}`, 'text-amber-300');
+
+        pill.textContent = result.source === 'gemini' ? 'Product Details Ready' : 'Draft Ready';
         pill.className = result.source === 'gemini'
           ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-[#15803D] font-bold'
           : 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold';
@@ -3616,92 +3671,19 @@
       } catch (error) {
         const fallback = inferClientSideBrandModel(notes, aiUploadedFilename, aiCanvasMetrics);
         applyAIResultToForm(fallback, notes);
-        log.innerHTML += `<div class="text-amber-300">[!] Gemini is temporarily unavailable (${error.message || 'provider error'}).</div>`;
-        log.innerHTML += '<div>[2/3] Local image telemetry and filename cues analyzed.</div><div>[3/3] Editable fallback draft populated — verify every detail.</div>';
-        pill.textContent = 'Local Heuristic Draft';
+        appendAILog(log, '[!] Full analysis is temporarily unavailable. A quick draft has been prepared.', 'text-amber-300');
+        appendAILog(log, '[2/3] Available photo and product details reviewed.');
+        appendAILog(log, '[3/3] Editable draft populated — review the details before publishing.');
+        pill.textContent = 'Quick Draft Ready';
         pill.className = 'text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold';
-      }
-    }
-
-    function publishNewBoothToStreet() {
-      const title = document.getElementById('ai-out-title').value.trim();
-      const price = parseFloat(document.getElementById('ai-out-price').value);
-      if (!title || isNaN(price) || price <= 0) { showToast('Run AI Analysis or enter a valid Title & Price first.'); return; }
-
-      const brandVal = document.getElementById('ai-out-brand').value.trim();
-      const modelNameVal = document.getElementById('ai-out-model-name').value.trim();
-      const specsVal = document.getElementById('ai-out-specs').value.trim();
-      const rawDesc = document.getElementById('ai-out-desc').value.trim();
-      const headerLine = [brandVal, modelNameVal].filter(Boolean).join(' • ');
-      const fullDesc = [headerLine, specsVal, rawDesc].filter(Boolean).join(' — ') || 'Pre-loved item verified via NextHand AI.';
-      const modelType = document.getElementById('ai-out-model').value;
-      const locationVal = document.getElementById('ai-out-location').value;
-      const ageVal = document.getElementById('ai-out-age').value;
-      const categoryLabel = document.getElementById('ai-out-category').value || 'Electronics & Gadgets';
-
-      const newProduct = {
-        id: `pmy_${Date.now()}`,
-        title,
-        modelType,
-        category: categoryLabel,
-        condition: document.getElementById('ai-out-condition').value,
-        price,
-        range: document.getElementById('ai-out-range').textContent,
-        age: ageVal ? `${ageVal} mos` : 'Verified',
-        location: locationVal,
-        desc: fullDesc,
-        aiNotes: document.getElementById('ai-out-checklist').textContent,
-        customPhoto: aiUploadedDataURL || PHOTO_BY_MODEL[modelType]
-      };
-
-      let myBooth = boothsData.find((b) => b.id === 'booth_my_stall');
-      if (!myBooth) {
-        const pad = reservedPads[0];
-        pad.occupied = true;
-        myBooth = {
-          id: 'booth_my_stall',
-          number: boothsData.length + 1,
-          name: 'My NextHand Booth',
-          side: pad.side,
-          z: pad.z,
-          awningColor: '#15803D',
-          stripeColor: '#DCFCE7',
-          seller: {
-            name: 'You (Seller)',
-            handle: '@my_nexthand',
-            initials: 'ME',
-            rating: '5.0',
-            deals: 1,
-            shirt: '#15803D',
-            location: locationVal,
-            badge: '✓ Verified MY Seller'
-          },
-          products: [newProduct],
-          comments: [
-            { author: 'You (Owner)', rating: 5, text: 'Welcome to my booth! Leave feedback or questions here.', color: '#DCFCE7', time: 'Just now' }
-          ]
-        };
-        boothsData.push(myBooth);
-        createNamedBooth(myBooth);
-        document.getElementById('booth-counter-label').textContent = `${boothsData.length}/10 Booths`;
-      } else {
-        if (myBooth.products.length >= 5) {
-          showToast('Your 3D booth shelf already holds 5/5 items!');
-          return;
+      } finally {
+        aiIsAnalyzing = false;
+        if (runBtn) {
+          runBtn.disabled = false;
+          runBtn.textContent = prevBtnText || 'Analyze product & suggest price';
+          runBtn.classList.remove('opacity-70', 'cursor-not-allowed');
         }
-        myBooth.products.push(newProduct);
-        const oldIdx = boothEntries.findIndex((e) => e.data.id === myBooth.id);
-        if (oldIdx !== -1) {
-          scene.remove(boothEntries[oldIdx].group);
-          boothEntries.splice(oldIdx, 1);
-        }
-        createNamedBooth(myBooth);
       }
-
-      closeSellAIModal();
-      teleportToBooth(myBooth.id);
-      playChime(880, 0.18);
-      showToast(`Placed "${title}" onto My NextHand Booth (${myBooth.products.length}/5 items)!`);
     }
 
     // =========================================================================

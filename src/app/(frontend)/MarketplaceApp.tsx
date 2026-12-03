@@ -2260,11 +2260,6 @@ export default function MarketplaceApp({
                     <Icon name="spark" className="size-4" />
                     {aiAnalyzing ? 'Analyzing first photo…' : 'Analyze first photo with AI'}
                   </button>
-                  <p className="text-center text-[9px] leading-4 text-[#718078]">
-                    Your first photo is securely analysed, then Malaysian retail and resale
-                    references are researched when live search is available. API keys are never
-                    exposed in the browser.
-                  </p>
                 </div>
               )}
               {!editing && (aiAnalyzing || aiSuggestion || aiError) && (
@@ -2274,12 +2269,16 @@ export default function MarketplaceApp({
                     <p className="text-xs font-extrabold">AI product and market analysis</p>
                     <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
                       {aiSuggestion?.source === 'gemini'
-                        ? 'Gemini multimodal'
+                        ? aiSuggestion.searchGrounded
+                          ? 'Market researched'
+                          : 'AI-assisted'
                         : aiSuggestion?.source === 'deepseek'
-                          ? 'DeepSeek + local vision'
+                          ? aiSuggestion.searchGrounded
+                            ? 'Market researched'
+                            : 'AI-assisted'
                           : aiSuggestion?.source === 'local-fallback'
-                            ? 'local vision fallback'
-                            : 'secure pipeline'}
+                            ? 'Quick draft'
+                            : 'Analysing'}
                     </span>
                   </div>
                   {aiAnalyzing ? (
@@ -2416,12 +2415,12 @@ export default function MarketplaceApp({
       {panel === 'account' && currentUser && (
         <Sheet title="Your account" onClose={() => setPanel(null)} wide>
           <div className="p-6 sm:p-9">
-            <div className="flex flex-wrap items-center gap-4 border-b border-[#18392f]/10 pb-6">
-              <span className="grid size-16 place-items-center rounded-full bg-[#efb856] font-serif text-2xl">
+            <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-4 border-b border-[#18392f]/10 pb-6 pr-12 sm:grid-cols-[4rem_minmax(0,1fr)_auto] sm:items-center sm:pr-14">
+              <span className="grid size-16 shrink-0 place-items-center rounded-full bg-[#efb856] font-serif text-2xl">
                 {currentUser.displayName[0]}
               </span>
-              <div className="min-w-0 flex-1">
-                <h2 className="font-serif text-3xl">{currentUser.displayName}</h2>
+              <div className="min-w-0">
+                <h2 className="font-serif text-2xl sm:text-3xl">{currentUser.displayName}</h2>
                 <p className="text-xs text-[#718078]">
                   @{currentUser.username} · {currentUser.location || 'Add your location'}
                 </p>
@@ -2448,27 +2447,29 @@ export default function MarketplaceApp({
                   </p>
                 )}
               </div>
-              <button
-                className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
-                onClick={() => setPanel('payments')}
-              >
-                Payment methods
-              </button>
-              <button
-                className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
-                onClick={() =>
-                  startTransition(async () => {
-                    const result = await logoutAction()
-                    setCurrentUser(null)
-                    setExplicitlySignedOut(true)
-                    window.localStorage.setItem('nexthand-explicit-signout', 'true')
-                    setPanel(null)
-                    finish(result)
-                  })
-                }
-              >
-                Sign out
-              </button>
+              <div className="col-span-2 flex flex-wrap gap-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:justify-end">
+                <button
+                  className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
+                  onClick={() => setPanel('payments')}
+                >
+                  Payment methods
+                </button>
+                <button
+                  className="rounded-lg border border-[#18392f]/15 px-3 py-2 text-xs font-bold"
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await logoutAction()
+                      setCurrentUser(null)
+                      setExplicitlySignedOut(true)
+                      window.localStorage.setItem('nexthand-explicit-signout', 'true')
+                      setPanel(null)
+                      finish(result)
+                    })
+                  }
+                >
+                  Sign out
+                </button>
+              </div>
             </div>
             <details className="mt-6 rounded-xl border border-[#18392f]/10 p-4">
               <summary className="text-sm font-bold">Manage profile information</summary>
@@ -2506,8 +2507,8 @@ export default function MarketplaceApp({
                 </button>
               </form>
             </details>
-            <div className="mt-7 grid gap-7 lg:grid-cols-2">
-              <section>
+            <div className="mt-7 grid min-w-0 gap-7 lg:grid-cols-2">
+              <section className="min-w-0">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-bold">Your listings</h3>
                   <button
@@ -2524,10 +2525,10 @@ export default function MarketplaceApp({
                   {myListings.length ? (
                     myListings.map((listing) => (
                       <div
-                        className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-3"
+                        className="flex min-w-0 gap-3 rounded-xl bg-[#f4efe5] p-3"
                         key={listing.id}
                       >
-                        <div className="relative size-14 overflow-hidden rounded-lg bg-[#e7decf]">
+                        <div className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-[#e7decf]">
                           {listing.images[0] && (
                             <Image
                               src={listing.images[0].url}
@@ -2544,32 +2545,34 @@ export default function MarketplaceApp({
                             RM {listing.price} ·{' '}
                             {listingStatusLabels[listing.status] ?? listing.status}
                           </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <button
+                              className="text-[10px] font-bold text-[#d8704b]"
+                              onClick={() => {
+                                setEditing(listing)
+                                setPanel('sell')
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <form action={(data) => runAction(() => manageListingAction(data))}>
+                              <input type="hidden" name="listingId" value={listing.id} />
+                              <input
+                                type="hidden"
+                                name="intent"
+                                value={listing.status === 'paused' ? 'resume' : 'pause'}
+                              />
+                              <button className="text-[10px] font-bold">
+                                {listing.status === 'paused' ? 'Resume' : 'Pause'}
+                              </button>
+                            </form>
+                            <form action={(data) => runAction(() => manageListingAction(data))}>
+                              <input type="hidden" name="listingId" value={listing.id} />
+                              <input type="hidden" name="intent" value="delete" />
+                              <button className="text-[10px] font-bold text-red-700">Delete</button>
+                            </form>
+                          </div>
                         </div>
-                        <button
-                          className="text-[10px] font-bold text-[#d8704b]"
-                          onClick={() => {
-                            setEditing(listing)
-                            setPanel('sell')
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <form action={(data) => runAction(() => manageListingAction(data))}>
-                          <input type="hidden" name="listingId" value={listing.id} />
-                          <input
-                            type="hidden"
-                            name="intent"
-                            value={listing.status === 'paused' ? 'resume' : 'pause'}
-                          />
-                          <button className="text-[10px] font-bold">
-                            {listing.status === 'paused' ? 'Resume' : 'Pause'}
-                          </button>
-                        </form>
-                        <form action={(data) => runAction(() => manageListingAction(data))}>
-                          <input type="hidden" name="listingId" value={listing.id} />
-                          <input type="hidden" name="intent" value="delete" />
-                          <button className="text-[10px] font-bold text-red-700">Delete</button>
-                        </form>
                       </div>
                     ))
                   ) : (
@@ -2579,7 +2582,7 @@ export default function MarketplaceApp({
                   )}
                 </div>
               </section>
-              <section>
+              <section className="min-w-0">
                 <h3 className="mb-3 text-sm font-bold">Purchase & sale history</h3>
                 <div className="grid gap-2">
                   {transactions.length ? (

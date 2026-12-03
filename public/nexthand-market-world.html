@@ -732,21 +732,21 @@
           </div>
 
           <button id="market-world-publish-button" type="button" onclick="publishNewBoothToStreet()" class="w-full py-3 rounded-xl bg-[#15803D] hover:bg-emerald-800 text-white font-bold text-xs shadow cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-            🚀 Publish &amp; Place 3D Item on My NextHand Booth
+            Publish product to My Booth
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Shared Payload seller-identity gate -->
+  <!-- Shared seller-identity gate -->
   <div id="seller-gate-modal" class="hidden fixed inset-0 z-[70] bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-3xl border border-[#E5E0D8] bg-[#FAF8F5] p-6 text-center shadow-2xl">
       <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-amber-100 text-xl">✓</span>
       <p class="mt-5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#15803D]">Seller identity required</p>
       <h2 class="mt-2 text-2xl font-extrabold text-[#1C1B19]">Register before listing.</h2>
       <p class="mt-3 text-sm leading-6 text-stone-600">
-        Market World and the main marketplace use the same Payload seller profile. Sign in and complete the seller identity application before publishing from either page.
+        Market World and the main marketplace use the same seller account. Sign in and complete the seller identity application before publishing from either page.
       </p>
       <button type="button" onclick="openSellerIdentityApplication()" class="mt-6 w-full rounded-xl bg-[#15803D] px-4 py-3 text-sm font-bold text-white shadow hover:bg-emerald-800">
         Open seller identity application
@@ -1064,7 +1064,7 @@
         range: listing.range,
         age,
         desc: listing.description,
-        aiNotes: `Live Payload CMS listing • ${listing.location}`,
+        aiNotes: `Published listing • ${listing.location}`,
         location: listing.location,
         seller: listing.seller,
         cms: true
@@ -1077,16 +1077,21 @@
           headers: { Accept: 'application/json' },
           cache: 'no-store'
         });
-        if (!response.ok) throw new Error('CMS feed unavailable');
+        if (!response.ok) throw new Error('Marketplace listings unavailable');
         const { listings } = await response.json();
         if (!Array.isArray(listings) || !listings.length) return;
 
-        const midpoint = Math.ceil(listings.length / 2);
-        const groups = [listings.slice(0, midpoint), listings.slice(midpoint)].filter((group) => group.length);
+        const ownListings = listings.filter((listing) => listing.isOwner);
+        const publicListings = listings.filter((listing) => !listing.isOwner);
+        const midpoint = Math.ceil(publicListings.length / 2);
+        const groups = [
+          publicListings.slice(0, midpoint),
+          publicListings.slice(midpoint)
+        ].filter((group) => group.length);
         const liveBooths = groups.map((group, index) => ({
           id: `booth_live_${index + 1}`,
           number: 7 + index,
-          name: index === 0 ? 'Live Malaysia Listings' : 'More from NextHand CMS',
+          name: index === 0 ? 'Live Malaysia Listings' : 'More from NextHand',
           side: index === 0 ? 'left' : 'right',
           z: -52,
           awningColor: index === 0 ? '#C2410C' : '#0369A1',
@@ -1098,15 +1103,44 @@
             rating: '4.9',
             deals: group.reduce((total, listing) => total + listing.seller.reviews, 0),
             location: 'Across Malaysia',
-            badge: 'Live Payload CMS',
+            badge: 'Verified marketplace',
             shirt: index === 0 ? '#9A3412' : '#075985'
           },
           products: group.map(cmsProduct),
           cms: true
         }));
-        boothsData.splice(6, 2, ...liveBooths);
+        if (liveBooths.length) boothsData.splice(6, 2, ...liveBooths);
+
+        if (ownListings.length) {
+          const seller = ownListings[0].seller;
+          boothsData.push({
+            id: 'booth_my_stall',
+            number: 9,
+            name: 'My Booth',
+            side: 'left',
+            z: -66,
+            awningColor: '#15803D',
+            stripeColor: '#DCFCE7',
+            seller: {
+              ...seller,
+              initials: seller.name
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part.charAt(0))
+                .join('')
+                .toUpperCase() || 'ME',
+              deals: seller.reviews,
+              location: ownListings[0].location,
+              badge: seller.verified ? 'Verified seller' : 'NextHand seller',
+              shirt: '#166534'
+            },
+            products: ownListings.map(cmsProduct),
+            comments: [],
+            cms: true
+          });
+        }
       } catch {
-        showToast('Live CMS feed unavailable — presentation listings are still available.');
+        showToast('Live listings are temporarily unavailable. Presentation listings are still available.');
       }
     }
 
@@ -1702,6 +1736,11 @@
 
     function buildReservedStallPads() {
       reservedPads.forEach((pad, idx) => {
+        const occupied = boothsData.some((booth) => booth.side === pad.side && booth.z === pad.z);
+        if (occupied) {
+          pad.occupied = true;
+          return;
+        }
         const padX = pad.side === 'left' ? -7.2 : 7.2;
         const base = new THREE.Mesh(
           new THREE.BoxGeometry(3.8, 0.12, 4.6),
@@ -3243,7 +3282,7 @@
       }
 
       button.disabled = true;
-      button.textContent = 'Publishing to NextHand CMS…';
+      button.textContent = 'Publishing product…';
       try {
         const data = new FormData();
         const imageName = aiUploadedFilename.replace(/\.[^.]+$/, '') || 'market-world-product';
@@ -3271,12 +3310,15 @@
         }
         if (!response.ok) throw new Error(result.error || 'Listing could not be published.');
 
-        sessionStorage.setItem('nexthand-market-world-notice', `${result.title} is live in Market World.`);
+        sessionStorage.setItem(
+          'nexthand-market-world-notice',
+          `“${result.title}” has been published and is now available in My Booth.`
+        );
         window.location.reload();
       } catch (error) {
         showToast(error instanceof Error ? error.message : 'Listing could not be published.');
         button.disabled = false;
-        button.textContent = '🚀 Publish & Place 3D Item on My NextHand Booth';
+        button.textContent = 'Publish product to My Booth';
       }
     }
 

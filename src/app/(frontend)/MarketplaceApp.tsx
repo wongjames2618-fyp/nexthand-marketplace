@@ -2017,7 +2017,7 @@ export default function MarketplaceApp({
             <div className="grid md:grid-cols-[0.75fr_1.25fr]">
               <div className="bg-[#18392f] p-7 text-white sm:p-10">
                 <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
-                  CMS-backed seller application
+                  Seller identity application
                 </span>
                 <h2 className="mt-6 font-serif text-4xl leading-none">
                   Selling requires a trusted identity.

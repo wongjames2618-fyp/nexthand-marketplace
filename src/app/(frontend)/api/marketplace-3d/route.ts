@@ -1,5 +1,6 @@
 import config from '@payload-config'
 import { getPayload } from 'payload'
+import { appAuth } from '@/lib/app-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,9 +57,11 @@ function modelType(category: string, title: string) {
 
 export async function GET() {
   const payload = await getPayload({ config })
+  const user = await appAuth.currentUser()
   const result = await payload.find({
     collection: 'listings',
     overrideAccess: false,
+    user: user ?? undefined,
     depth: 2,
     limit: 100,
     sort: '-createdAt',
@@ -85,6 +88,7 @@ export async function GET() {
       ageMonths: listing.productAgeMonths ?? null,
       photoUrl: image && typeof image === 'object' ? image.url : null,
       modelType: modelType(listing.category, listing.title),
+      isOwner: Boolean(user && relationID(listing.seller) === String(user.id)),
       seller: {
         id: relationID(listing.seller),
         name: plainText(seller?.displayName || 'NextHand seller', 60),
@@ -97,7 +101,7 @@ export async function GET() {
   })
 
   return Response.json(
-    { listings },
+    { listings, signedIn: Boolean(user) },
     { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
   )
 }

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import {
   blockUserAction,
+  checkSellerIdentityAction,
   continueAsDemoAction,
   createListingAction,
   createOfferAction,
@@ -628,11 +629,25 @@ export default function MarketplaceApp({
   }
 
   function openSelling() {
-    if (sellerApproved) {
-      requireAccount('sell')
+    if (!currentUser) {
+      requireAccount()
       return
     }
-    requireAccount('seller', () => setSellerJustApproved(false))
+
+    startTransition(async () => {
+      const result = await checkSellerIdentityAction()
+      if (!result.ok) {
+        setToast(result.message)
+        setAuthMode('login')
+        setPanel('auth')
+        return
+      }
+
+      const approved = result.sellerApproved === true
+      setSellerApproved(approved)
+      setSellerJustApproved(false)
+      setPanel(approved ? 'sell' : 'seller')
+    })
   }
 
   function runPrototypeImageSearch(files: FileList | null) {
@@ -1848,6 +1863,7 @@ export default function MarketplaceApp({
                   if (result.ok) {
                     if (result.user) {
                       setCurrentUser(result.user)
+                      setSellerApproved(result.sellerApproved === true)
                       setExplicitlySignedOut(false)
                       window.localStorage.removeItem('nexthand-explicit-signout')
                     }
@@ -1993,14 +2009,15 @@ export default function MarketplaceApp({
             <div className="grid md:grid-cols-[0.75fr_1.25fr]">
               <div className="bg-[#18392f] p-7 text-white sm:p-10">
                 <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
-                  Buyer → seller
+                  CMS-backed seller application
                 </span>
                 <h2 className="mt-6 font-serif text-4xl leading-none">
                   Selling requires a trusted identity.
                 </h2>
                 <p className="mt-4 text-sm leading-7 text-white/65">
                   Normal accounts can browse, save, chat, and buy. Before listing products, provide
-                  your selling experience and proof that you own or have sold similar items.
+                  your selling experience and proof that you own or have sold similar items. Your
+                  application is saved to your marketplace seller profile for approval.
                 </p>
                 <div className="mt-7 grid gap-3 text-xs text-white/75">
                   <p>1. Tell us about your selling experience</p>
@@ -2015,9 +2032,23 @@ export default function MarketplaceApp({
               </div>
               <form
                 className="grid gap-4 p-6 sm:p-9"
-                onSubmit={(event) => {
+                onSubmit={async (event) => {
                   event.preventDefault()
                   const data = new FormData(event.currentTarget)
+                  const proofImage = data.get('proofImage')
+                  if (proofImage instanceof File && proofImage.size > 0) {
+                    setPreparingPhotos(true)
+                    try {
+                      const preparedProof = await compressListingImage(proofImage)
+                      data.set('proofImage', preparedProof)
+                    } catch {
+                      setPreparingPhotos(false)
+                      setToast('The proof image could not be prepared. Try a JPG or PNG image.')
+                      window.setTimeout(() => setToast(''), 3200)
+                      return
+                    }
+                    setPreparingPhotos(false)
+                  }
                   startTransition(async () => {
                     const result = await submitSellerIdentityAction(data)
                     finish(result)
@@ -2123,10 +2154,14 @@ export default function MarketplaceApp({
                   allowed to sell.
                 </label>
                 <button
-                  disabled={isPending}
+                  disabled={isPending || preparingPhotos}
                   className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white disabled:opacity-60"
                 >
-                  {isPending ? 'Reviewing…' : 'Submit seller identity'}
+                  {preparingPhotos
+                    ? 'Preparing proof…'
+                    : isPending
+                      ? 'Reviewing…'
+                      : 'Submit seller identity'}
                 </button>
               </form>
             </div>

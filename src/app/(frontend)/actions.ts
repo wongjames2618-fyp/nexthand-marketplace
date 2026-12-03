@@ -180,8 +180,38 @@ export async function logoutAction(): Promise<ActionResult> {
   return { ok: true, message: 'Signed out.' }
 }
 
+export async function checkSellerIdentityAction(): Promise<ActionResult> {
+  const user = await appAuth.currentUser()
+  if (!user) {
+    return { ok: false, message: 'Sign in before applying to sell.', sellerApproved: false }
+  }
+
+  const payload = await getPayload({ config })
+  const profiles = await payload.find({
+    collection: 'seller-profiles',
+    overrideAccess: false,
+    user,
+    depth: 0,
+    limit: 1,
+    where: {
+      and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+    },
+  })
+
+  return {
+    ok: true,
+    message: profiles.docs.length
+      ? 'Seller identity confirmed.'
+      : 'Complete seller identity before publishing a listing.',
+    sellerApproved: profiles.docs.length > 0,
+  }
+}
+
 export async function createListingAction(formData: FormData): Promise<ActionResult> {
-  const user = await prototypeUser()
+  const user = await appAuth.currentUser()
+  if (!user) {
+    return { ok: false, message: 'Sign in before publishing a listing.' }
+  }
 
   const title = text(formData, 'title', 100)
   const description = text(formData, 'description', 2000)
@@ -619,7 +649,10 @@ export async function createPrototypePaymentAction(formData: FormData): Promise<
 }
 
 export async function submitSellerIdentityAction(formData: FormData): Promise<ActionResult> {
-  const user = await prototypeUser()
+  const user = await appAuth.currentUser()
+  if (!user) {
+    return { ok: false, message: 'Sign in before applying to sell.' }
+  }
   const sellerName = text(formData, 'sellerName', 80)
   const experience = text(formData, 'experience', 30)
   const sellingStory = text(formData, 'sellingStory', 1200)

@@ -284,7 +284,32 @@ export const Listings: CollectionConfig = {
   hooks: {
     beforeChange: [
       setOwner('seller'),
-      ({ data }) => {
+      ({ context, data }) => {
+        const aiSuggestedPrice =
+          context.aiSuggestedPrice &&
+          typeof context.aiSuggestedPrice === 'object' &&
+          'low' in context.aiSuggestedPrice &&
+          'high' in context.aiSuggestedPrice
+            ? {
+                low: Number(context.aiSuggestedPrice.low),
+                high: Number(context.aiSuggestedPrice.high),
+              }
+            : null
+        if (
+          data.aiAssisted &&
+          aiSuggestedPrice &&
+          Number.isFinite(aiSuggestedPrice.low) &&
+          Number.isFinite(aiSuggestedPrice.high) &&
+          aiSuggestedPrice.low >= 1 &&
+          aiSuggestedPrice.high >= aiSuggestedPrice.low &&
+          aiSuggestedPrice.high <= 1_000_000
+        ) {
+          data.suggestedPrice = {
+            low: Math.round(aiSuggestedPrice.low),
+            high: Math.round(aiSuggestedPrice.high),
+          }
+          return data
+        }
         const categoryBase: Record<string, number> = {
           fashion: 55,
           home: 90,

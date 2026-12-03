@@ -176,6 +176,17 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
   const productAgeMonths = Number(formData.get('productAgeMonths')) || undefined
   const demandLevel = text(formData, 'demandLevel', 20)
   const aiAssisted = formData.get('aiAssisted') === 'true'
+  const aiSuggestedLow = Number(formData.get('aiSuggestedLow'))
+  const aiSuggestedHigh = Number(formData.get('aiSuggestedHigh'))
+  const aiSuggestedPrice =
+    aiAssisted &&
+    Number.isFinite(aiSuggestedLow) &&
+    Number.isFinite(aiSuggestedHigh) &&
+    aiSuggestedLow >= 1 &&
+    aiSuggestedHigh >= aiSuggestedLow &&
+    aiSuggestedHigh <= 1_000_000
+      ? { low: Math.round(aiSuggestedLow), high: Math.round(aiSuggestedHigh) }
+      : undefined
   const files = formData
     .getAll('images')
     .filter((entry): entry is File => entry instanceof File && entry.size > 0)
@@ -218,6 +229,7 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
       draft: false,
       overrideAccess: false,
       user,
+      context: { aiSuggestedPrice },
       data: {
         title,
         slug: `${title

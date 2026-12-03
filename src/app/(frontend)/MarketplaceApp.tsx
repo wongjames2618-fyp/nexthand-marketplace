@@ -106,6 +106,29 @@ export type ConversationSummary = {
   lastMessageAt: string
 }
 
+type AIListingSuggestion = {
+  title: string
+  category: string
+  marketCategory: string
+  modelType: string
+  condition: string
+  description: string
+  brand: string
+  modelName: string
+  keySpecs: string
+  missingDetails: string[]
+  originalPrice: number
+  ageMonths: number
+  demand: string
+  priceLow: number
+  priceHigh: number
+  priceReason: string
+  confidence: number
+  visualLabels: Array<{ className: string; probability: number }>
+  source: 'gemini' | 'deepseek' | 'local-fallback'
+  warning: string
+}
+
 type IconName =
   | 'bell'
   | 'chevron'
@@ -397,21 +420,7 @@ export default function MarketplaceApp({
     currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
   )
   const [aiAnalyzing, setAiAnalyzing] = useState(false)
-  const [aiSuggestion, setAiSuggestion] = useState<{
-    title: string
-    category: string
-    condition: string
-    description: string
-    brand: string
-    missingDetails: string[]
-    priceLow: number
-    priceHigh: number
-    priceReason: string
-    confidence: number
-    visualLabels: Array<{ className: string; probability: number }>
-    source: 'gemini' | 'deepseek' | 'local-fallback'
-    warning: string
-  } | null>(null)
+  const [aiSuggestion, setAiSuggestion] = useState<AIListingSuggestion | null>(null)
   const [aiError, setAiError] = useState('')
   const [aiPhotoFiles, setAiPhotoFiles] = useState<FileList | null>(null)
   const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
@@ -689,28 +698,13 @@ export default function MarketplaceApp({
       )
       data.append('sellerNotes', sellerNotes)
       const response = await fetch('/api/ai/analyze-listing', { method: 'POST', body: data })
-      const result = (await response.json()) as
-        | {
-            title: string
-            category: string
-            condition: string
-            description: string
-            brand: string
-            missingDetails: string[]
-            priceLow: number
-            priceHigh: number
-            priceReason: string
-            confidence: number
-            visualLabels: Array<{ className: string; probability: number }>
-            source: 'gemini' | 'deepseek' | 'local-fallback'
-            warning: string
-          }
-        | { error: string }
+      const result = (await response.json()) as AIListingSuggestion | { error: string }
       if (!response.ok || 'error' in result) {
         throw new Error('error' in result ? result.error : 'AI analysis failed.')
       }
       setAiSuggestion(result)
       setSuggestion({ low: result.priceLow, high: result.priceHigh })
+      if (form) fillListingFormFromAI(result, form)
     } catch (error) {
       setAiError(error instanceof Error ? error.message : 'AI analysis failed. Please try again.')
     } finally {
@@ -721,19 +715,37 @@ export default function MarketplaceApp({
 
   function applyAISuggestion() {
     if (!aiSuggestion) return
-    const title = document.getElementById('listing-title') as HTMLInputElement | null
-    const category = document.getElementById('listing-category') as HTMLSelectElement | null
-    const condition = document.getElementById('listing-condition') as HTMLSelectElement | null
-    const brand = document.getElementById('listing-brand') as HTMLInputElement | null
-    const description = document.getElementById('listing-description') as HTMLTextAreaElement | null
-    if (title) title.value = aiSuggestion.title
-    if (category) category.value = aiSuggestion.category
-    if (condition) condition.value = aiSuggestion.condition
-    if (brand) brand.value = aiSuggestion.brand
-    if (description) description.value = aiSuggestion.description
-    const form = title?.form
-    if (form) updateSuggestionFromForm(form)
-    setToast('AI suggestions applied. Review and edit anything before publishing.')
+    const form = document.getElementById('listing-form') as HTMLFormElement | null
+    if (form) fillListingFormFromAI(aiSuggestion, form)
+    setToast('All Market World AI fields reapplied. Review them before publishing.')
+  }
+
+  function fillListingFormFromAI(result: AIListingSuggestion, form: HTMLFormElement) {
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null
+    const select = (name: string) => form.elements.namedItem(name) as HTMLSelectElement | null
+    const description = form.elements.namedItem('description') as HTMLTextAreaElement | null
+    const originalPrice = result.originalPrice || 150
+    const ageMonths = result.ageMonths || 6
+    const listingPrice = Math.round((result.priceLow + result.priceHigh) / 2)
+    const demand = result.demand.toLowerCase()
+    const descriptionParts = [
+      result.modelName ? `Model / style: ${result.modelName}.` : '',
+      result.keySpecs ? `Key specifications: ${result.keySpecs}.` : '',
+      result.description,
+    ].filter(Boolean)
+
+    if (input('title')) input('title')!.value = result.title
+    if (select('category')) select('category')!.value = result.category
+    if (select('condition')) select('condition')!.value = result.condition
+    if (input('brand')) input('brand')!.value = result.brand
+    if (input('originalPrice')) input('originalPrice')!.value = String(originalPrice)
+    if (input('productAgeMonths')) input('productAgeMonths')!.value = String(ageMonths)
+    if (select('demandLevel')) {
+      select('demandLevel')!.value = ['low', 'medium', 'high'].includes(demand) ? demand : 'medium'
+    }
+    if (input('price')) input('price')!.value = String(listingPrice)
+    if (description) description.value = descriptionParts.join(' ')
+    setSuggestion({ low: result.priceLow, high: result.priceHigh })
   }
 
   function productShareURL(listing: ListingCard) {
@@ -2078,6 +2090,8 @@ export default function MarketplaceApp({
                 </>
               )}
               <input type="hidden" name="aiAssisted" value={aiSuggestion ? 'true' : 'false'} />
+              <input type="hidden" name="aiSuggestedLow" value={aiSuggestion?.priceLow ?? ''} />
+              <input type="hidden" name="aiSuggestedHigh" value={aiSuggestion?.priceHigh ?? ''} />
               <label className="grid gap-1.5 text-xs font-bold">
                 Title
                 <input
@@ -2140,6 +2154,7 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Original price
                   <input
+                    id="listing-original-price"
                     name="originalPrice"
                     defaultValue={editing?.originalPrice || ''}
                     type="number"
@@ -2152,6 +2167,7 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Age in months
                   <input
+                    id="listing-age-months"
                     name="productAgeMonths"
                     defaultValue={editing?.productAgeMonths || ''}
                     type="number"
@@ -2163,6 +2179,7 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Demand
                   <select
+                    id="listing-demand"
                     name="demandLevel"
                     defaultValue={editing?.demandLevel ?? 'medium'}
                     className="h-11 rounded-xl border border-[#18392f]/12 px-2 text-xs outline-none"
@@ -2178,6 +2195,7 @@ export default function MarketplaceApp({
                 <label className="grid gap-1.5 text-xs font-bold">
                   Price (RM)
                   <input
+                    id="listing-price"
                     name="price"
                     defaultValue={editing?.price}
                     type="number"
@@ -2285,7 +2303,30 @@ export default function MarketplaceApp({
                             </dd>
                           </div>
                           <div>
-                            <dt className="inline font-bold text-[#18392f]">Fair range: </dt>
+                            <dt className="inline font-bold text-[#18392f]">Brand / model: </dt>
+                            <dd className="inline">
+                              {[aiSuggestion.brand, aiSuggestion.modelName]
+                                .filter(Boolean)
+                                .join(' · ') || 'Not visible'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Original price: </dt>
+                            <dd className="inline">
+                              RM {aiSuggestion.originalPrice || 150} · {aiSuggestion.ageMonths || 6}{' '}
+                              months old · {aiSuggestion.demand || 'Medium'} demand
+                            </dd>
+                          </div>
+                          {aiSuggestion.keySpecs && (
+                            <div>
+                              <dt className="inline font-bold text-[#18392f]">
+                                Key specifications:{' '}
+                              </dt>
+                              <dd className="inline">{aiSuggestion.keySpecs}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt className="inline font-bold text-[#18392f]">Suggested price: </dt>
                             <dd className="inline">
                               RM {aiSuggestion.priceLow}–RM {aiSuggestion.priceHigh}.{' '}
                               {aiSuggestion.priceReason}
@@ -2322,7 +2363,7 @@ export default function MarketplaceApp({
                           className="mt-3 text-xs font-bold text-[#d8704b]"
                           onClick={applyAISuggestion}
                         >
-                          Apply suggestions, then review
+                          Reapply all Market World fields
                         </button>
                       </>
                     )

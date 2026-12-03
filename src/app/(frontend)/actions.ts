@@ -83,14 +83,26 @@ function friendlyError(error: unknown, fallback: string) {
 export async function loginAction(formData: FormData): Promise<ActionResult> {
   const email = text(formData, 'email', 160).toLowerCase()
   const password = text(formData, 'password', 128)
-  if (!email || !password) {
-    return { ok: false, message: 'Enter both your email and password.' }
+  const fieldErrors: Record<string, string> = {}
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fieldErrors.email = 'Enter a valid email address, such as name@example.com.'
+  }
+  if (!password) fieldErrors.password = 'Enter your password.'
+  if (Object.keys(fieldErrors).length) {
+    return { ok: false, message: 'Check the fields below.', fieldErrors }
   }
   try {
     const user = await appAuth.login(email, password)
     return { ok: true, message: 'Welcome back.', user: actionUser(user) }
-  } catch (error) {
-    return { ok: false, message: friendlyError(error, 'Unable to sign in right now.') }
+  } catch {
+    return {
+      ok: false,
+      message: 'The email or password is incorrect.',
+      fieldErrors: {
+        email: 'Check that this is the email used for your account.',
+        password: 'Check your password and try again.',
+      },
+    }
   }
 }
 
@@ -105,10 +117,14 @@ export async function signupAction(formData: FormData): Promise<ActionResult> {
 
   if (displayName.length < 2) fieldErrors.displayName = 'Enter your name.'
   if (username.length < 3) fieldErrors.username = 'Use at least 3 letters or numbers.'
-  if (!email.includes('@')) fieldErrors.email = 'Enter a valid email.'
-  if (password.length < 8) fieldErrors.password = 'Use at least 8 characters.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fieldErrors.email = 'Enter a valid email address, such as name@example.com.'
+  }
+  if (password.length < 8 || !/[a-z]/i.test(password) || !/\d/.test(password)) {
+    fieldErrors.password = 'Use at least 8 characters with a letter and a number.'
+  }
   if (Object.keys(fieldErrors).length) {
-    return { ok: false, message: 'Review the highlighted details.', fieldErrors }
+    return { ok: false, message: 'Check the fields below.', fieldErrors }
   }
 
   try {
@@ -123,8 +139,6 @@ export async function signupAction(formData: FormData): Promise<ActionResult> {
         email,
         password,
         accountStatus: 'active',
-        rating: 0,
-        reviewCount: 0,
       },
     })
     const user = await appAuth.login(email, password)
@@ -133,6 +147,10 @@ export async function signupAction(formData: FormData): Promise<ActionResult> {
     return {
       ok: false,
       message: friendlyError(error, 'That email or username may already be in use.'),
+      fieldErrors: {
+        email: 'This email may already be registered.',
+        username: 'This username may already be taken.',
+      },
     }
   }
 }
@@ -206,6 +224,23 @@ export async function createListingAction(formData: FormData): Promise<ActionRes
 
   try {
     const payload = await getPayload({ config })
+    const sellerProfile = await payload.find({
+      collection: 'seller-profiles',
+      overrideAccess: false,
+      user,
+      depth: 0,
+      limit: 1,
+      where: {
+        and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+      },
+    })
+    if (!sellerProfile.docs.length) {
+      return {
+        ok: false,
+        message: 'Complete seller registration before publishing your first listing.',
+      }
+    }
+
     const imageIds: string[] = []
 
     for (const file of files) {

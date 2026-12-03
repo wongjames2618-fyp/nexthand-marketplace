@@ -437,6 +437,12 @@ export default function MarketplaceApp({
   const [detailMoreOpen, setDetailMoreOpen] = useState(false)
   const [feedMoreOpen, setFeedMoreOpen] = useState<string | null>(null)
   const [chatReturnTo, setChatReturnTo] = useState<'offer' | 'seller' | 'inbox'>('inbox')
+  const authFieldClass = (field: string) =>
+    `h-12 rounded-xl border px-4 text-sm outline-none transition ${
+      authResult?.fieldErrors?.[field]
+        ? 'border-red-400 bg-red-50 text-red-950 placeholder:text-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-200'
+        : 'border-[#18392f]/12 bg-white focus:border-[#d8704b] focus:ring-2 focus:ring-[#d8704b]/15'
+    }`
 
   const filtered = useMemo(
     () =>
@@ -1804,32 +1810,75 @@ export default function MarketplaceApp({
             >
               {authMode === 'signup' && (
                 <>
-                  <input
-                    className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
-                    name="displayName"
-                    placeholder="Full name"
-                  />
-                  <input
-                    className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
-                    name="username"
-                    placeholder="Username"
-                  />
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Full name
+                    <input
+                      aria-describedby="displayName-error"
+                      aria-invalid={Boolean(authResult?.fieldErrors?.displayName)}
+                      className={authFieldClass('displayName')}
+                      name="displayName"
+                      placeholder="Your name"
+                    />
+                    {authResult?.fieldErrors?.displayName && (
+                      <span
+                        id="displayName-error"
+                        className="text-[11px] font-semibold text-red-700"
+                      >
+                        {authResult.fieldErrors.displayName}
+                      </span>
+                    )}
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-bold">
+                    Username
+                    <input
+                      aria-describedby="username-error"
+                      aria-invalid={Boolean(authResult?.fieldErrors?.username)}
+                      className={authFieldClass('username')}
+                      name="username"
+                      placeholder="Choose a username"
+                    />
+                    {authResult?.fieldErrors?.username && (
+                      <span id="username-error" className="text-[11px] font-semibold text-red-700">
+                        {authResult.fieldErrors.username}
+                      </span>
+                    )}
+                  </label>
                 </>
               )}
-              <input
-                className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
-                name="email"
-                type="email"
-                placeholder="Email address"
-                defaultValue={authMode === 'login' ? 'maya@nexthand.demo' : ''}
-              />
-              <input
-                className="h-12 rounded-xl border border-[#18392f]/12 bg-white px-4 text-sm outline-none"
-                name="password"
-                type="password"
-                placeholder="Password"
-                defaultValue={authMode === 'login' ? 'NextHand2026!' : ''}
-              />
+              <label className="grid gap-1.5 text-xs font-bold">
+                Email address
+                <input
+                  aria-describedby="email-error"
+                  aria-invalid={Boolean(authResult?.fieldErrors?.email)}
+                  className={authFieldClass('email')}
+                  name="email"
+                  type="email"
+                  placeholder="name@example.com"
+                  defaultValue={authMode === 'login' ? 'maya@nexthand.demo' : ''}
+                />
+                {authResult?.fieldErrors?.email && (
+                  <span id="email-error" className="text-[11px] font-semibold text-red-700">
+                    {authResult.fieldErrors.email}
+                  </span>
+                )}
+              </label>
+              <label className="grid gap-1.5 text-xs font-bold">
+                Password
+                <input
+                  aria-describedby="password-error"
+                  aria-invalid={Boolean(authResult?.fieldErrors?.password)}
+                  className={authFieldClass('password')}
+                  name="password"
+                  type="password"
+                  placeholder="At least 8 characters"
+                  defaultValue={authMode === 'login' ? 'NextHand2026!' : ''}
+                />
+                {authResult?.fieldErrors?.password && (
+                  <span id="password-error" className="text-[11px] font-semibold text-red-700">
+                    {authResult.fieldErrors.password}
+                  </span>
+                )}
+              </label>
               {authResult && (
                 <p
                   className={`rounded-lg px-3 py-2 text-xs ${authResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}

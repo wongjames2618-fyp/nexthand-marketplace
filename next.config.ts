@@ -57,6 +57,9 @@ const nextConfig: NextConfig = {
     // at the local dev server. Allow only that exact platform-provisioned host.
     serverActions: {
       allowedOrigins: makePublicPreviewOrigin ? [makePublicPreviewOrigin] : [],
+      // Listing forms accept up to eight 10 MB images. The default 1 MB limit
+      // rejects the request before createListingAction can validate each file.
+      bodySizeLimit: '82mb',
     },
   },
   env: {

@@ -2166,7 +2166,8 @@
         new THREE.BoxGeometry(4.0, 0.72, 0.12),
         new THREE.MeshStandardMaterial({ map: signTex })
       );
-      signBoard.position.set(0, 2.75, 1.48);
+      // Keep the readable banner fully above and in front of the awning.
+      signBoard.position.set(0, 3.55, 1.7);
       signBoard.userData = { interactType: 'booth', boothId: booth.id };
       group.add(signBoard);
       interactableMeshes.push(signBoard);
@@ -2197,7 +2198,8 @@
 
       // Attach 3D Community Comment Board right beside the booth
       const cb = createCommentBoardMesh(booth);
-      cb.boardGroup.position.set(3.25, 0, 0.85);
+      // Leave a visible aisle between the booth frame and community board.
+      cb.boardGroup.position.set(3.7, 0, 0.55);
       group.add(cb.boardGroup);
 
       scene.add(group);

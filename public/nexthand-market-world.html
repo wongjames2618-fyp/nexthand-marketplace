@@ -191,11 +191,14 @@
           class="px-1.5 py-1.5 min-h-[36px] rounded-r-xl bg-white hover:bg-stone-100 border-y border-r border-[#E5E0D8] text-[10px] font-bold text-stone-600 transition cursor-pointer"
           title="Audio Source Options">▾</button>
         <div id="audio-dropdown" class="hidden absolute top-11 right-0 w-56 bg-[#FAF8F5] border border-[#E5E0D8] rounded-2xl shadow-2xl p-2 z-50 text-xs space-y-1">
+          <button onclick="selectAudioSource('default')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
+            <span>NextHand Market Theme</span><span id="a-check-default" class="text-emerald-700 font-bold">✓</span>
+          </button>
           <button onclick="selectAudioSource('synth')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
-            <span>🎹 Lounge Bossa Synth</span><span id="a-check-synth" class="text-emerald-700 font-bold">✓</span>
+            <span>Lounge Bossa Synth</span><span id="a-check-synth" class="text-emerald-700 font-bold hidden">✓</span>
           </button>
           <label class="w-full text-left px-3 py-2 rounded-xl hover:bg-stone-200/70 flex items-center justify-between font-medium cursor-pointer">
-            <span>🎵 Load Custom MP3/WAV</span><span id="a-check-file" class="text-emerald-700 font-bold hidden">✓</span>
+            <span>Load Custom MP3/WAV</span><span id="a-check-file" class="text-emerald-700 font-bold hidden">✓</span>
             <input id="custom-bgm-input" type="file" accept="audio/*" onchange="loadCustomAudioTrack(event)" class="hidden" />
           </label>
           <div id="custom-bgm-name" class="hidden px-3 py-1 text-[10px] text-emerald-800 bg-emerald-50 rounded-lg truncate"></div>
@@ -2435,7 +2438,8 @@
     // 9. WEB AUDIO API BOSSA LOUNGE SYNTH + LIVE FREQUENCY VISUALIZER
     // =========================================================================
     let audioCtx = null, analyser = null, masterGain = null;
-    let audioPlaying = false, audioSourceMode = 'synth', synthTimer = null;
+    let audioPlaying = false, audioSourceMode = 'default', synthTimer = null;
+    let defaultAudioEl = null, defaultAudioNode = null;
     let customAudioEl = null, customAudioNode = null;
     const bossaChords = [
       [261.63, 329.63, 392.0, 493.88],
@@ -2455,6 +2459,11 @@
       masterGain.gain.value = 0.22;
       masterGain.connect(analyser);
       analyser.connect(audioCtx.destination);
+      defaultAudioEl = new Audio('/nexthand-market-world-bgm.mp3');
+      defaultAudioEl.preload = 'auto';
+      defaultAudioEl.loop = true;
+      defaultAudioNode = audioCtx.createMediaElementSource(defaultAudioEl);
+      defaultAudioNode.connect(masterGain);
     }
 
     function playRhodesChord(freqs) {
@@ -2500,8 +2509,9 @@
       const dot = document.getElementById('audio-status-dot');
       if (audioPlaying) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-        if (audioSourceMode === 'file' && customAudioEl) {
-          customAudioEl.play().catch(() => {});
+        const selectedTrack = audioSourceMode === 'default' ? defaultAudioEl : customAudioEl;
+        if (audioSourceMode !== 'synth' && selectedTrack) {
+          selectedTrack.play().catch(() => {});
         } else {
           playRhodesChord(bossaChords[chordIdx % bossaChords.length]);
           chordIdx++;
@@ -2514,6 +2524,7 @@
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-stone-400 shrink-0';
         clearInterval(synthTimer);
+        if (defaultAudioEl) defaultAudioEl.pause();
         if (customAudioEl) customAudioEl.pause();
       }
     }
@@ -2525,6 +2536,7 @@
 
     function selectAudioSource(mode) {
       audioSourceMode = mode;
+      document.getElementById('a-check-default').classList.toggle('hidden', mode !== 'default');
       document.getElementById('a-check-synth').classList.toggle('hidden', mode !== 'synth');
       document.getElementById('a-check-file').classList.toggle('hidden', mode !== 'file');
       document.getElementById('audio-dropdown').classList.add('hidden');

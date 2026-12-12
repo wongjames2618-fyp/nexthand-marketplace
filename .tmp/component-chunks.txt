@@ -1,0 +1,1165 @@
+status: exited
+stdout file: /figaro/tool-output/bash/6/stdout (58065 bytes)
+stderr file: /figaro/tool-output/bash/6/stderr (0 bytes)
+exit code: 0
+
+OUTPUT TRUNCATED: the head-and-tail previews below are INCOMPLETE; the middle is omitted. Complete output is saved at the stdout/stderr paths above. If your task depends on omitted content, you MUST use `read` on the relevant file and follow its continuation offsets through the required content before generating or changing code. Do not guess or infer omitted content from the preview. Reading with bash again can truncate again.
+
+--- stdout (head + tail; full output in file above) ---
+    </div>
+  )
+}
+
+function EmptyImage({ title }: { title: string }) {
+  return (
+    <div className="grid h-full w-full place-items-center bg-[#e9e1d5] text-sm font-semibold text-[#52705e]">
+      {title}
+    </div>
+  )
+}
+
+export default function MarketplaceApp({
+  listings,
+  currentUser: initialUser,
+  favoriteIds,
+  notifications,
+  sellerApproved: initialSellerApproved,
+  transactions,
+  conversations,
+}: {
+  listings: ListingCard[]
+  currentUser: AppUser | null
+  favoriteIds: string[]
+  notifications: NotificationSummary[]
+  sellerApproved: boolean
+  transactions: TransactionSummary[]
+  conversations: ConversationSummary[]
+}) {
+  const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const [currentUser, setCurrentUser] = useState(initialUser)
+  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+  const [sellerJustApproved, setSellerJustApproved] = useState(false)
+  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
+  const demoSessionAttempted = useRef(false)
+  const [mode, setMode] = useState<'feed' | 'market'>('feed')
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [condition, setCondition] = useState('all')
+  const [maxPrice, setMaxPrice] = useState(500)
+  const [saved, setSaved] = useState(new Set(favoriteIds))
+  const [selected, setSelected] = useState<ListingCard | null>(null)
+  const [panel, setPanel] = useState<
+    | 'auth'
+    | 'sell'
+    | 'seller'
+    | 'account'
+    | 'payments'
+    | 'saved'
+    | 'notifications'
+    | 'inbox'
+    | 'payment'
+    | 'verify'
+    | 'chat'
+    | null
+  >(null)
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [toast, setToast] = useState('')
+  const [authResult, setAuthResult] = useState<ActionResult | null>(null)
+  const [suggestion, setSuggestion] = useState({ low: 45, high: 65 })
+  const [editing, setEditing] = useState<ListingCard | null>(null)
+  const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
+  const [paymentStep, setPaymentStep] = useState<'form' | 'processing' | 'success'>('form')
+  const [prototypeVerified, setPrototypeVerified] = useState(
+    currentUser?.verificationStatus === 'verified',
+  )
+  const [verificationStep, setVerificationStep] = useState<'intro' | 'checking' | 'verified'>(
+    currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
+  )
+  const [aiAnalyzing, setAiAnalyzing] = useState(false)
+  const [aiSuggestion, setAiSuggestion] = useState<{
+    title: string
+    category: string
+    description: string
+  } | null>(null)
+  const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
+  const [chatMessages, setChatMessages] = useState([
+    { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
+  ])
+  const [shareItem, setShareItem] = useState<ListingCard | null>(null)
+  const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
+  const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
+  const [reportingListing, setReportingListing] = useState<ListingCard | null>(null)
+  const [detailMoreOpen, setDetailMoreOpen] = useState(false)
+  const [feedMoreOpen, setFeedMoreOpen] = useState<string | null>(null)
+  const [chatReturnTo, setChatReturnTo] = useState<'offer' | 'seller' | 'inbox'>('inbox')
+
+  const filtered = useMemo(
+    () =>
+      listings.filter((listing) => {
+        const search = `${listing.title} ${listing.description} ${listing.location}`.toLowerCase()
+        return (
+          search.includes(query.toLowerCase()) &&
+          (category === 'all' || listing.category === category) &&
+          (condition === 'all' || listing.condition === condition) &&
+          listing.price <= maxPrice &&
+          listing.status !== 'paused'
+        )
+      }),
+    [listings, query, category, condition, maxPrice],
+  )
+
+  const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
+  const unreadCount = notifications.filter((item) => !item.read).length
+  const shareUsers = useMemo(() => {
+    const users = new Map<
+      string,
+      { id: string; displayName: string; username: string; location: string }
+    >()
+    listings.forEach((listing) => {
+      if (listing.seller.id !== currentUser?.id) users.set(listing.seller.id, listing.seller)
+    })
+    return Array.from(users.values())
+  }, [listings, currentUser?.id])
+
+  useEffect(() => {
+    const signedOut = window.localStorage.getItem('nexthand-explicit-signout') === 'true'
+    setExplicitlySignedOut(signedOut)
+    if (signedOut) setCurrentUser(null)
+    else if (initialUser) setCurrentUser(initialUser)
+  }, [initialUser])
+
+  useEffect(() => {
+    if (initialUser || explicitlySignedOut || demoSessionAttempted.current) return
+    demoSessionAttempted.current = true
+    startTransition(async () => {
+      const result = await continueAsDemoAction()
+      if (result.ok && result.user) {
+        setCurrentUser(result.user)
+        setToast(result.message)
+        window.setTimeout(() => setToast(''), 2400)
+        router.refresh()
+      }
+    })
+  }, [explicitlySignedOut, initialUser, router])
+
+  useEffect(() => {
+    const slug = new URLSearchParams(window.location.search).get('item')
+    if (!slug) return
+    const linkedListing = listings.find((listing) => listing.slug === slug)
+    if (linkedListing) setSelected(linkedListing)
+  }, [listings])
+
+  function finish(result: ActionResult, close = false) {
+    setToast(result.message)
+    window.setTimeout(() => setToast(''), 3200)
+    if (result.ok) {
+      if (close) setPanel(null)
+      router.refresh()
+    }
+  }
+
+  function runAction(action: () => Promise<ActionResult>, close = false) {
+    startTransition(async () => finish(await action(), close))
+  }
+
+  function openReport(listing: ListingCard) {
+    setFeedMoreOpen(null)
+    setDetailMoreOpen(false)
+    setReportingListing(listing)
+  }
+
+  function requireAccount(
+    nextPanel?: 'sell' | 'seller' | 'payments' | 'saved' | 'notifications' | 'inbox' | 'account',
+    onReady?: () => void,
+  ) {
+    if (!currentUser) {
+      if (explicitlySignedOut) {
+        setAuthMode('login')
+        setPanel('auth')
+        return false
+      }
+      startTransition(async () => {
+        const result = await continueAsDemoAction()
+        if (result.ok && result.user) {
+          setCurrentUser(result.user)
+          setExplicitlySignedOut(false)
+          window.localStorage.removeItem('nexthand-explicit-signout')
+          setToast(result.message)
+          if (nextPanel) setPanel(nextPanel)
+          onReady?.()
+          router.refresh()
+        } else {
+          setAuthMode('login')
+          setPanel('auth')
+          setAuthResult(result)
+        }
+      })
+      return false
+    }
+    if (nextPanel) setPanel(nextPanel)
+    onReady?.()
+    return true
+  }
+
+  function openSelling() {
+    if (sellerApproved) {
+      requireAccount('sell')
+      return
+    }
+    requireAccount('seller', () => setSellerJustApproved(false))
+  }
+
+  function toggleSaved(listing: ListingCard) {
+    if (!requireAccount()) return
+    setSaved((current) => {
+      const next = new Set(current)
+      if (next.has(listing.id)) next.delete(listing.id)
+      else next.add(listing.id)
+      return next
+    })
+    runAction(() => toggleFavoriteAction(listing.id))
+  }
+
+  function updateSuggestion(
+    categoryValue: string,
+    conditionValue: string,
+    originalPrice = 0,
+    ageMonths = 0,
+    demand = 'medium',
+  ) {
+    const bases: Record<string, number> = {
+      fashion: 55,
+      home: 90,
+      tech: 140,
+      sports: 75,
+      books: 18,
+      collectibles: 110,
+      kids: 35,
+      other: 45,
+    }
+    const factors: Record<string, number> = { new: 1.25, 'like-new': 1, good: 0.78, fair: 0.52 }
+    const demandFactors: Record<string, number> = { low: 0.82, medium: 1, high: 1.18 }
+    const marketMidpoint =
+      (bases[categoryValue] ?? 55) *
+      (factors[conditionValue] ?? 0.78) *
+      (demandFactors[demand] ?? 1)
+    const ageFactor = Math.max(0.35, 1 - ageMonths * 0.012)
+    const originalEstimate =
+      originalPrice > 0 ? originalPrice * (factors[conditionValue] ?? 0.78) * ageFactor : 0
+    const midpoint = originalEstimate
+      ? marketMidpoint * 0.45 + originalEstimate * 0.55
+      : marketMidpoint
+    setSuggestion({
+      low: Math.max(5, Math.round(midpoint * 0.82)),
+      high: Math.round(midpoint * 1.18),
+    })
+  }
+
+  function updateSuggestionFromForm(form: HTMLFormElement) {
+    const data = new FormData(form)
+    updateSuggestion(
+      String(data.get('category') ?? 'fashion'),
+      String(data.get('condition') ?? 'good'),
+      Number(data.get('originalPrice')) || 0,
+      Number(data.get('productAgeMonths')) || 0,
+      String(data.get('demandLevel') ?? 'medium'),
+    )
+  }
+
+  function analyzePrototypePhotos(files: FileList | null) {
+    if (!files?.length) return
+    setAiAnalyzing(true)
+    setAiSuggestion(null)
+    window.setTimeout(() => {
+      const filename = files[0].name.toLowerCase()
+      const suggestion = filename.includes('camera')
+        ? {
+            title: 'Vintage film camera',
+            category: 'tech',
+            description:
+              'Pre-loved film camera in good cosmetic condition. Controls move smoothly; buyers are welcome to ask for additional test details.',
+          }
+        : filename.includes('chair') || filename.includes('table')
+          ? {
+              title: 'Mid-century accent chair',
+              category: 'home',
+              description:
+                'Characterful pre-loved furniture piece with light signs of use. Structurally sound and ready for a new space.',
+            }
+          : {
+              title: 'Pre-loved everyday essential',
+              category: 'fashion',
+              description:
+                'Gently used item in good condition with normal signs of wear. Clean, well cared for, and ready for its next owner.',
+            }
+      setAiSuggestion(suggestion)
+      setAiAnalyzing(false)
+    }, 1100)
+  }
+
+  function applyAISuggestion() {
+    if (!aiSuggestion) return
+    const title = document.getElementById('listing-title') as HTMLInputElement | null
+    const category = document.getElementById('listing-category') as HTMLSelectElement | null
+    const description = document.getElementById('listing-description') as HTMLTextAreaElement | null
+    if (title) title.value = aiSuggestion.title
+    if (category) category.value = aiSuggestion.category
+    if (description) description.value = aiSuggestion.description
+    const form = title?.form
+    if (form) updateSuggestionFromForm(form)
+    setToast('AI suggestions applied. Review and edit anything before publishing.')
+  }
+
+  function productShareURL(listing: ListingCard) {
+    const url = new URL(window.location.href)
+    url.search = ''
+    url.hash = ''
+    url.searchParams.set('item', listing.slug)
+    return url.toString()
+  }
+
+  async function copyProductLink(listing: ListingCard) {
+    const link = productShareURL(listing)
+    try {
+      await navigator.clipboard.writeText(link)
+    } catch {
+      const textarea = document.createElement('textarea')
+      textarea.value = link
+      textarea.setAttribute('readonly', '')
+      textarea.className = 'fixed left-[-9999px]'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      textarea.remove()
+    }
+    setToast('Product link copied successfully.')
+    window.setTimeout(() => setToast(''), 3200)
+  }
+
+  function deliverProductShare() {
+    if (!shareItem) return
+    if (!shareRecipients.size) {
+      setToast('Select at least one user to share with.')
+      window.setTimeout(() => setToast(''), 3200)
+      return
+    }
+    setToast(
+      `${shareItem.title} delivered to ${shareRecipients.size} ${
+        shareRecipients.size === 1 ? 'user' : 'users'
+      }.`,
+    )
+    setShareItem(null)
+    setShareRecipients(new Set())
+    window.setTimeout(() => setToast(''), 3200)
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f5f1e8] text-[#18392f]">
+      <header className="sticky top-0 z-40 border-b border-[#18392f]/10 bg-[#f5f1e8]/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[4.75rem] max-w-[1600px] items-center gap-4 px-4 sm:px-7">
+          <button
+            className="flex items-center gap-2.5"
+            onClick={() => {
+              setMode('feed')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            aria-label="NextHand home"
+          >
+            <span className="grid size-9 place-items-center rounded-[0.65rem_0.65rem_0.65rem_0] bg-[#18392f] font-serif text-xl italic text-[#fffdf7]">
+              N
+            </span>
+            <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
+          </button>
+
+          <label className="mx-auto flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] px-3 text-[#52705e]">
+            <Icon name="search" className="size-4" />
+            <input
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#718078]"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search items, brands, locations"
+              aria-label="Search marketplace"
+            />
+            <span className="hidden rounded-md border border-[#18392f]/10 px-1.5 py-0.5 text-[10px] sm:block">
+              ⌘ K
+            </span>
+          </label>
+
+          <div className="hidden items-center gap-1 rounded-xl bg-[#e8e0d4] p-1 md:flex">
+            <button
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'feed' ? 'bg-[#fffdf7] shadow-sm' : 'text-[#52705e]'}`}
+              onClick={() => setMode('feed')}
+            >
+              <Icon name="spark" className="size-4" /> For you
+            </button>
+            <button
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${mode === 'market' ? 'bg-[#fffdf7] shadow-sm' : 'text-[#52705e]'}`}
+              onClick={() => setMode('market')}
+            >
+              <Icon name="grid" className="size-4" /> Marketplace
+            </button>
+          </div>
+
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('saved')}
+            aria-label="View saved products"
+          >
+            <Icon name="heart" className="size-[1.15rem]" filled={saved.size > 0} />
+          </button>
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('inbox')}
+            aria-label="Open chat"
+          >
+            <Icon name="message" className="size-[1.15rem]" />
+          </button>
+          <button
+            className="relative hidden size-10 place-items-center rounded-full border border-[#18392f]/10 bg-[#fffdf7] md:grid"
+            onClick={() => requireAccount('notifications')}
+            aria-label="Notifications"
+          >
+            <Icon name="bell" className="size-[1.15rem]" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-[#d8704b] text-[9px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-[#fffdf7] transition hover:-translate-y-0.5 hover:bg-[#275345] sm:flex"
+            onClick={openSelling}
+          >
+            <Icon name="plus" className="size-4" /> Sell
+          </button>
+          <button
+            className="grid size-10 place-items-center rounded-full bg-[#efb856] text-xs font-extrabold"
+            onClick={() => (currentUser ? setPanel('account') : setPanel('auth'))}
+            aria-label={currentUser ? 'Open account' : 'Sign in'}
+          >
+            {currentUser ? (
+              currentUser.displayName
+                .split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)
+            ) : (
+              <Icon name="user" className="size-4" />
+            )}
+                        <span className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md">
+                          <Icon name="share" />
+                        </span>
+                        Share
+                      </button>
+                      <div className="relative z-20">
+                        <button
+                          className="grid size-12 place-items-center rounded-full bg-black/30 backdrop-blur-md"
+                          onClick={() =>
+                            setFeedMoreOpen((current) =>
+                              current === listing.id ? null : listing.id,
+                            )
+                          }
+                          aria-expanded={feedMoreOpen === listing.id}
+                          aria-label="More options"
+                        >
+                          <Icon name="more" />
+                        </button>
+                        {feedMoreOpen === listing.id && (
+                          <button
+                            className="absolute bottom-0 right-14 z-30 flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[#fffdf7] px-4 text-xs font-bold text-[#b84235] shadow-xl ring-1 ring-black/5"
+                            onClick={() => openReport(listing)}
+                          >
+                            <Icon name="flag" className="size-4" />
+                            Report
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="absolute right-4 top-4 rounded-full bg-black/30 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur-md">
+                    {index + 1} / {filtered.length}
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="grid h-full place-items-center px-6 text-center text-white">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#efb856]">
+                    No matches yet
+                  </p>
+                  <h2 className="mt-3 font-serif text-4xl">Try widening your search.</h2>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+      ) : (
+        <main className="mx-auto max-w-[1600px] px-4 pb-28 pt-7 sm:px-7">
+          <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+                The marketplace
+              </p>
+              <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
+                More to discover, less to waste.
+              </h1>
+            </div>
+            <p className="text-xs font-semibold text-[#52705e]">{filtered.length} items nearby</p>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
+            <aside className="h-fit rounded-2xl border border-[#18392f]/10 bg-[#fffdf7] p-5 lg:sticky lg:top-24">
+              <div className="mb-5 flex items-center gap-2 text-sm font-bold">
+                <Icon name="filter" className="size-4" /> Filters
+              </div>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Category
+                <select
+                  className="mt-2 w-full rounded-lg bg-[#f4efe5] px-3 py-2.5 text-xs font-medium outline-none"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                >
+                  {Object.entries(categoryLabels).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Condition
+                <select
+                  className="mt-2 w-full rounded-lg bg-[#f4efe5] px-3 py-2.5 text-xs font-medium outline-none"
+                  value={condition}
+                  onChange={(event) => setCondition(event.target.value)}
+                >
+                  {Object.entries(conditionLabels).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Price up to <span className="float-right text-[#d8704b]">RM {maxPrice}</span>
+                <input
+                  aria-label="Maximum price"
+                  className="mt-4 w-full accent-[#d8704b]"
+                  type="range"
+                  min="25"
+                  max="500"
+                  step="25"
+                  value={maxPrice}
+                  onChange={(event) => setMaxPrice(Number(event.target.value))}
+                />
+              </label>
+              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                Location
+                <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#f4efe5] px-3 py-2.5 font-medium text-[#52705e]">
+                  <Icon name="map" className="size-4" /> Malaysia · within 25 km
+                </div>
+              </label>
+              <button
+                className="w-full border-t border-[#18392f]/10 pt-4 text-left text-xs font-bold text-[#d8704b]"
+                onClick={() => {
+                  setCategory('all')
+                  setCondition('all')
+                  setMaxPrice(500)
+                  setQuery('')
+                }}
+              >
+                Clear all filters
+              </button>
+            </aside>
+
+            <section>
+              {filtered.length ? (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                  {filtered.map((listing) => (
+                    <article className="group min-w-0" key={listing.id}>
+                      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-[#e7decf]">
+                        <button
+                          className="absolute inset-0 z-10"
+                          onClick={() => setSelected(listing)}
+                          aria-label={`View ${listing.title}`}
+                        />
+                        {listing.images[0] ? (
+                          <Image
+                            src={listing.images[0].url}
+                            alt={listing.images[0].alt}
+                            fill
+                            sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 20vw"
+                            className={`object-cover transition duration-500 group-hover:scale-[1.04] ${listing.status === 'sold' ? 'grayscale' : ''}`}
+                          />
+                        ) : (
+                          <EmptyImage title={listing.title} />
+                        )}
+                        <button
+                          className={`absolute right-2.5 top-2.5 z-20 grid size-9 place-items-center rounded-full bg-[#fffdf7]/90 backdrop-blur ${saved.has(listing.id) ? 'text-[#d8704b]' : ''}`}
+                          onClick={() => toggleSaved(listing)}
+                          aria-label="Save listing"
+                        >
+                          <Icon
+                            name="heart"
+                            className="size-[1.1rem]"
+                            filled={saved.has(listing.id)}
+                          />
+                        </button>
+                        <span
+                          className={`absolute left-2.5 top-2.5 z-20 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.08em] ${listingStatusClass(listing.status)}`}
+                        >
+                          {listingStatusLabels[listing.status] ?? listing.status}
+                        </span>
+                        <span className="absolute bottom-2.5 left-2.5 rounded-full bg-[#fffdf7]/90 px-2 py-1 text-[9px] font-bold text-[#52705e] backdrop-blur">
+                          {conditionLabels[listing.condition]}
+                        </span>
+                      </div>
+                      <button
+                        className="mt-3 block w-full text-left"
+                        onClick={() => setSelected(listing)}
+                      >
+                        <p className="truncate text-xs font-semibold">{listing.title}</p>
+                        <div className="mt-1 flex items-baseline justify-between gap-2">
+                          <strong className="font-serif text-xl font-normal">
+                            RM {listing.price}
+                          </strong>
+                         
+
+[truncated: omitted lines 619-781 (6935 bytes, bytes 25566-32500)]
+
+                 participant: viewSeller.displayName,
+                  listingTitle: 'Seller profile conversation',
+                  lastMessageAt: new Date().toISOString(),
+                })
+                setChatReturnTo('seller')
+                setPanel('chat')
+              }}
+            >
+              <Icon name="message" className="size-4" /> Chat with seller
+            </button>
+          </div>
+        </SideDrawer>
+      )}
+
+      {shareItem && (
+        <Sheet
+          title={`Share ${shareItem.title}`}
+          onClose={() => {
+            setShareItem(null)
+            setShareRecipients(new Set())
+          }}
+        >
+          <div className="p-6 sm:p-9">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+              Share product
+            </p>
+            <div className="mt-4 flex items-center gap-4 rounded-xl bg-[#f4efe5] p-3">
+              <div className="relative size-20 overflow-hidden rounded-lg bg-[#e7decf]">
+                {shareItem.images[0] ? (
+                  <Image
+                    src={shareItem.images[0].url}
+                    alt={shareItem.images[0].alt}
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <EmptyImage title={shareItem.title} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-serif text-2xl">{shareItem.title}</h2>
+                <p className="mt-1 text-sm font-bold">RM {shareItem.price}</p>
+                <p className="mt-1 truncate text-[10px] text-[#718078]">{shareItem.location}</p>
+              </div>
+            </div>
+
+            <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#52705e]">
+                      <div
+                        className="flex items-center gap-3 rounded-xl bg-[#f4efe5] p-3"
+                        key={listing.id}
+                      >
+                        <div className="relative size-14 overflow-hidden rounded-lg bg-[#e7decf]">
+                          {listing.images[0] && (
+                            <Image
+                              src={listing.images[0].url}
+                              alt=""
+                              fill
+                              sizes="56px"
+                              className="object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold">{listing.title}</p>
+                          <p className="mt-1 text-[10px] text-[#718078]">
+                            RM {listing.price} ·{' '}
+                            {listingStatusLabels[listing.status] ?? listing.status}
+                          </p>
+                        </div>
+                        <button
+                          className="text-[10px] font-bold text-[#d8704b]"
+                          onClick={() => {
+                            setEditing(listing)
+                            setPanel('sell')
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <form action={(data) => runAction(() => manageListingAction(data))}>
+                          <input type="hidden" name="listingId" value={listing.id} />
+                          <input
+                            type="hidden"
+                            name="intent"
+                            value={listing.status === 'paused' ? 'resume' : 'pause'}
+                          />
+                          <button className="text-[10px] font-bold">
+                            {listing.status === 'paused' ? 'Resume' : 'Pause'}
+                          </button>
+                        </form>
+                        <form action={(data) => runAction(() => manageListingAction(data))}>
+                          <input type="hidden" name="listingId" value={listing.id} />
+                          <input type="hidden" name="intent" value="delete" />
+                          <button className="text-[10px] font-bold text-red-700">Delete</button>
+                        </form>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-[#18392f]/15 p-6 text-center text-xs text-[#718078]">
+                      You have not listed anything yet.
+                    </p>
+                  )}
+                </div>
+              </section>
+              <section>
+                <h3 className="mb-3 text-sm font-bold">Purchase & sale history</h3>
+                <div className="grid gap-2">
+                  {transactions.length ? (
+                    transactions.map((transaction) => (
+                      <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
+                        <div className="flex justify-between gap-3">
+                          <p className="text-xs font-bold">{transaction.listingTitle}</p>
+                          <strong className="font-serif text-lg">RM {transaction.price}</strong>
+                        </div>
+                        <p className="mt-1 text-[10px] capitalize text-[#718078]">
+                          {transaction.status} · {transaction.fulfilment}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-[8px] font-bold uppercase text-emerald-800">
+                            Payment {transaction.paymentStatus}
+                          </span>
+                          {transaction.trackingNumber && (
+                            <span className="rounded-full bg-white px-2 py-1 text-[8px] font-bold">
+                              Tracking {transaction.trackingNumber}
+                            </span>
+                          )}
+                          {transaction.buyerConfirmedReceipt && (
+                            <span className="rounded-full bg-[#efb856]/30 px-2 py-1 text-[8px] font-bold">
+                              Receipt confirmed
+                            </span>
+                          )}
+                        </div>
+                        {transaction.status !== 'completed' ? (
+                          <details className="mt-2">
+                            <summary className="text-[10px] font-bold text-[#d8704b]">
+                              Manage delivery or pickup
+                            </summary>
+                            <form
+                              className="mt-2 grid grid-cols-2 gap-2"
+                              action={(data) => runAction(() => updateTransactionAction(data))}
+                            >
+                              <input type="hidden" name="transactionId" value={transaction.id} />
+                              <select
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="status"
+                                defaultValue={transaction.status}
+                              >
+                                <option value="scheduled">Scheduled</option>
+                                <option value="in-transit">In transit</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="courierService"
+                                defaultValue={transaction.courierService}
+                                placeholder="Courier service"
+                              />
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="trackingNumber"
+                                defaultValue={transaction.trackingNumber}
+                                placeholder="Tracking number"
+                              />
+                              <input
+                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="pickupDetails"
+                                defaultValue={transaction.pickupDetails}
+                                placeholder="Pickup place/time"
+                              />
+                              <input
+                                className="col-span-2 rounded-lg bg-white px-2 py-2 text-[10px]"
+                                name="trackingNote"
+                                defaultValue={transaction.trackingNote}
+                                placeholder="Latest handover update"
+                              />
+                              <label className="col-span-2 flex items-center gap-2 text-[9px]">
+                                <input type="checkbox" name="confirmReceipt" value="true" />
+                                Buyer confirms the item has been received
+                              </label>
+                              <button className="col-span-2 justify-self-start text-[10px] font-bold text-[#d8704b]">
+                                Save handover status
+                              </button>
+                            </form>
+                          </details>
+                        ) : (
+                          <details className="mt-2">
+                            <summary className="text-[10px] font-bold text-[#d8704b]">
+                              Leave a review
+                            </summary>
+                            <form
+                              className="mt-2 grid gap-2"
+                              action={(data) => runAction(() => submitReviewAction(data))}
+                            >
+                              <input type="hidden" name="transactionId" value={transaction.id} />
+                              <select className="rounded-lg bg-white p-2 text-[10px]" name="rating">
+                                <option value="5">5 — Excellent</option>
+                                <option value="4">4 — Good</option>
+                                <option value="3">3 — Okay</option>
+                                <option value="2">2 — Poor</option>
+                                <option value="1">1 — Very poor</option>
+                              </select>
+                              <textarea
+                                className="rounded-lg bg-white p-2 text-[10px]"
+                                name="comment"
+                                placeholder="Share your experience"
+                              />
+                              <button className="justify-self-start text-[10px] font-bold">
+                                Publish review
+                              </button>
+                            </form>
+                          </details>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-[#18392f]/15 p-6 text-center text-xs text-[#718078]">
+                      Completed purchases and sales will appear here.
+                    </p>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'payments' && currentUser && (
+        <Sheet title="Payment methods" onClose={() => setPanel('account')}>
+          <div className="p-7 sm:p-10">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+              Prototype preferences
+            </p>
+            <h2 className="mt-2 font-serif text-4xl">How would you like to pay?</h2>
+            <p className="mt-3 text-sm leading-6 text-[#52705e]">
+              Select the methods shown during prototype checkout. No account details or real payment
+              credentials are stored.
+            </p>
+            <form
+              className="mt-6 grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const data = new FormData(event.currentTarget)
+                const methods = data.getAll('paymentMethods').map(String)
+                startTransition(async () => {
+                  const result = await updatePaymentMethodsAction(data)
+                  if (result.ok) {
+                    setCurrentUser((current) =>
+                      current ? { ...current, paymentMethods: methods } : current,
+                    )
+                  }
+                  finish(result)
+                })
+              }}
+                      </span>
+                    </span>
+                    <Icon name="chevron" className="size-4" />
+                  </button>
+                ))
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#18392f]/15 p-10 text-center">
+                  <Icon name="message" className="mx-auto size-7 text-[#52705e]" />
+                  <p className="mt-3 text-sm font-bold">No messages yet</p>
+                  <p className="mt-1 text-xs text-[#718078]">
+                    Ask a seller a question to start a conversation.
+                  </p>
+                  <button
+                    className="mt-4 text-xs font-bold text-[#d8704b]"
+                    onClick={() => {
+                      setActiveChat({
+                        id: 'prototype',
+                        participant: 'Theo Green',
+                        listingTitle: 'Mid-century lounge chair',
+                        lastMessageAt: new Date().toISOString(),
+                      })
+                      setChatReturnTo('inbox')
+                      setPanel('chat')
+                    }}
+                  >
+                    Open prototype conversation
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </SideDrawer>
+      )}
+
+      {panel === 'chat' && activeChat && (
+        <SideDrawer
+          title={`Chat with ${activeChat.participant}`}
+          onClose={() => setPanel(chatReturnTo === 'inbox' ? 'inbox' : null)}
+        >
+          <div className="flex min-h-[34rem] flex-col p-6 sm:p-8">
+            {chatReturnTo !== 'inbox' && (
+              <button
+                className="mb-4 flex items-center gap-2 self-start text-xs font-bold text-[#d8704b]"
+                onClick={() => setPanel(null)}
+              >
+                <Icon name="chevron" className="size-3 rotate-180" />
+                Back to {chatReturnTo === 'offer' ? 'offer details' : 'seller profile'}
+              </button>
+            )}
+            <div className="border-b border-[#18392f]/10 pb-4">
+              <p className="text-sm font-bold">{activeChat.participant}</p>
+              <p className="mt-1 text-[10px] text-[#718078]">{activeChat.listingTitle}</p>
+            </div>
+            <div className="flex flex-1 flex-col justify-end gap-3 py-6">
+              <div className="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-[#18392f] px-4 py-3 text-xs leading-5 text-white">
+                Hi! Is this still available, and would you consider an offer?
+              </div>
+              {chatMessages.map((message, index) => (
+                <div
+                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-xs leading-5 ${
+                    message.from === 'buyer'
+                      ? 'self-end rounded-br-sm bg-[#18392f] text-white'
+                      : 'rounded-bl-sm bg-[#f4efe5]'
+                  }`}
+                  key={`${message.from}-${index}`}
+                >
+                  {message.text}
+                </div>
+              ))}
+            </div>
+            <form
+              className="flex gap-2 border-t border-[#18392f]/10 pt-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const input = event.currentTarget.elements.namedItem('chatText') as HTMLInputElement
+                const value = input.value.trim()
+                if (!value) return
+                setChatMessages((current) => [...current, { from: 'buyer', text: value }])
+                input.value = ''
+                setToast('Prototype message sent.')
+              }}
+            >
+              <input
+                className="min-w-0 flex-1 rounded-xl border border-[#18392f]/12 px-4 text-xs outline-none"
+                name="chatText"
+                placeholder="Write a message or negotiate…"
+              />
+              <button
+                className="grid size-11 place-items-center rounded-xl bg-[#d8704b] text-white"
+                aria-label="Send message"
+              >
+                <Icon name="send" className="size-4" />
+              </button>
+            </form>
+          </div>
+        </SideDrawer>
+      )}
+
+      {reportingListing && (
+        <SideDrawer title="Report listing" onClose={() => setReportingListing(null)}>
+          <div className="p-5 sm:p-6">
+            <div className="rounded-xl bg-red-50 p-4">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-red-700">
+                Help keep NextHand safe
+              </p>
+              <h2 className="mt-2 font-serif text-2xl text-[#18392f]">Report this listing</h2>
+              <p className="mt-2 text-xs leading-5 text-[#718078]">
+                Tell us what is wrong with this listing. Our safety team will review your report.
+              </p>
+            </div>
+            <div className="mt-4 rounded-xl border border-[#18392f]/10 p-3">
+              <p className="text-xs font-bold">{reportingListing.title}</p>
+              <p className="mt-1 text-[10px] text-[#718078]">
+                Listed by @{reportingListing.seller.username}
+              </p>
+            </div>
+            <form
+              className="mt-5 grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!requireAccount()) return
+                const data = new FormData(event.currentTarget)
+                startTransition(async () => {
+                  const result = await reportListingAction(data)
+                  finish(result)
+                  if (result.ok) setReportingListing(null)
+                })
+              }}
+            >
+              <input type="hidden" name="listingId" value={reportingListing.id} />
+              <label className="grid gap-1.5 text-xs font-bold" htmlFor="listing-report-reason">
+                Reason for reporting
+                <select
+                  id="listing-report-reason"
+                  name="reason"
+                  required
+                  defaultValue="scam"
+                  className="min-h-11 rounded-lg border border-[#18392f]/10 bg-[#f4efe5] px-3 text-xs font-normal outline-none focus:border-[#d8704b]"
+                >
+                  <option value="scam">Possible scam or misleading listing</option>
+                  <option value="counterfeit">Counterfeit item</option>
+                  <option value="prohibited">Prohibited item</option>
+                  <option value="spam">Spam or duplicate listing</option>
+                  <option value="other">Other concern</option>
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-xs font-bold" htmlFor="listing-report-details">
+                Additional details <span className="font-normal text-[#718078]">(optional)</span>
+                <textarea
+                  id="listing-report-details"
+                  name="details"
+                  maxLength={1000}
+                  rows={4}
+                  className="resize-y rounded-lg border border-[#18392f]/10 bg-white p-3 text-xs font-normal outline-none focus:border-[#d8704b]"
+                  placeholder="Provide any details that may help our review."
+                />
+              </label>
+              <div className="mt-1 flex gap-2">
+                <button
+                  type="button"
+                  className="min-h-11 flex-1 rounded-xl border border-[#18392f]/15 text-xs font-bold"
+                  onClick={() => setReportingListing(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  disabled={isPending}
+                  className="min-h-11 flex-1 rounded-xl bg-[#d8704b] px-3 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {isPending ? 'Submitting…' : 'Submit report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </SideDrawer>
+      )}
+
+      {panel === 'verify' && currentUser && (
+        <Sheet title="Account verification" onClose={() => setPanel('account')}>
+          <div className="p-7 sm:p-10">
+            <span className="inline-flex rounded-full bg-[#efb856]/25 px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#8a5a0a]">
+              Prototype verification
+            </span>
+            {verificationStep === 'intro' && (
+              <>
+                <h2 className="mt-4 font-serif text-4xl">Build trust with buyers.</h2>
+                <p className="mt-3 text-sm leading-7 text-[#52705e]">
+                  This prototype demonstrates a supported identity-check flow. No document is
+                  uploaded or retained.
+                </p>
+                <div className="mt-6 grid gap-3">
+                  {[
+                    ['Email confirmed', 'Complete'],
+                    ['Phone number', 'Complete'],
+                    ['Identity document', 'Ready to check'],
+                  ].map(([label, status]) => (
+                    <div
+                      className="flex items-center justify-between rounded-xl bg-[#f4efe5] p-4"
+                      key={label}
+                    >
+                      <span className="text-xs font-bold">{label}</span>
+                      <span className="text-[10px] text-[#52705e]">{status}</span>
+                    </div>
+                  ))}
+                </div>
+                <label className="mt-5 grid rounded-xl border border-dashed border-[#18392f]/20 p-5 text-center text-xs font-bold">
+                  Select an identity image
+                  <input className="mt-2 text-[10px] font-normal" type="file" accept="image/*" />
+                </label>
+                <button
+                  className="mt-5 min-h-12 w-full rounded-xl bg-[#18392f] text-sm font-bold text-white"
+                  onClick={() => {
+                    setVerificationStep('checking')
+                    window.setTimeout(() => {
+                      setVerificationStep('verified')
+                      setPrototypeVerified(true)
+                    }, 1400)
+                  }}
+                >
+                  Run prototype verification
+                </button>
+              </>
+            )}
+            {verificationStep === 'checking' && (
+              <div className="grid min-h-72 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-14 animate-pulse place-items-center rounded-full bg-[#efb856]">
+                    <Icon name="spark" />
+                  </span>
+                  <h2 className="mt-5 font-serif text-3xl">Checking your details…</h2>
+                  <p className="mt-2 text-xs text-[#718078]">
+                    Simulating document and account checks.
+                  </p>
+                </div>
+              </div>
+            )}
+            {verificationStep === 'verified' && (
+              <div className="grid min-h-72 place-items-center text-center">
+                <div>
+                  <span className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-100 text-2xl font-bold text-emerald-700">
+                    ✓
+                  </span>
+                  <h2 className="mt-5 font-serif text-4xl">Verification complete.</h2>
+                  <p className="mt-3 text-sm text-[#52705e]">
+                    Your prototype profile now displays verified status.
+                  </p>
+                  <button
+                    className="mt-6 rounded-xl bg-[#18392f] px-5 py-3 text-xs font-bold text-white"
+                    onClick={() => setPanel('account')}
+                  >
+                    Return to profile
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'payment' && checkoutItem && (
+        <Sheet
+          title="Prototype checkout"
+          onClose={() => {
+            setPanel(null)
+            setCheckoutItem(null)
+          }}
+        >
+          <div className="p-7 sm:p-10">
+            {paymentStep === 'form' && (
+              <>
+                <div className="rounded-xl bg-[#efb856]/25 px-3 py-2 text-[10px] font-bold text-[#8a5a0a]">
+                  Prototype only — no card is charged and no real payment is processed.
+                </div>
+                <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+                  Secure checkout preview
+                </p>
+
+--- stderr ---
+
+
+Use `read` on the stdout/stderr paths above for the full output.

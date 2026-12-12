@@ -580,31 +580,90 @@ export async function updateTransactionAction(formData: FormData): Promise<Actio
   const user = await prototypeUser()
   const transactionId = text(formData, 'transactionId', 100)
   const status = text(formData, 'status', 30)
-  const allowed = new Set(['scheduled', 'in-transit', 'completed', 'cancelled'])
-  if (!transactionId || !allowed.has(status)) {
-    return { ok: false, message: 'Choose a valid transaction status.' }
+  const confirmReceipt = formData.get('confirmReceipt') === 'true'
+
+  if (!transactionId) {
+    return { ok: false, message: 'Invalid transaction.' }
   }
 
   try {
     const payload = await getPayload({ config })
+    const transaction = await payload.findByID({
+      collection: 'transactions',
+      id: transactionId,
+      overrideAccess: false,
+      user,
+      depth: 0,
+    })
+
+    if (transaction.status === 'completed') {
+      return { ok: false, message: 'This transaction is already completed.' }
+    }
+
+    const buyerId =
+      transaction.buyer && typeof transaction.buyer === 'object'
+        ? String(transaction.buyer.id)
+        : String(transaction.buyer ?? '')
+    const sellerId =
+      transaction.seller && typeof transaction.seller === 'object'
+        ? String(transaction.seller.id)
+        : String(transaction.seller ?? '')
+
+    const isBuyer = buyerId === String(user.id)
+    const isSeller = sellerId === String(user.id)
+
+    if (!isBuyer && !isSeller) {
+      return { ok: false, message: 'You are not authorized to update this transaction.' }
+    }
+
+    // Buyer can only confirm receipt, which completes the transaction
+    if (isBuyer && !isSeller) {
+      if (!confirmReceipt) {
+        return {
+          ok: false,
+          message: 'Only the seller can update delivery or pickup details.',
+        }
+      }
+
+      const now = new Date().toISOString()
+      await payload.update({
+        collection: 'transactions',
+        id: transactionId,
+        overrideAccess: false,
+        user,
+        data: {
+          status: 'completed',
+          completedAt: now,
+          buyerConfirmedReceipt: true,
+          receiptConfirmedAt: now,
+        },
+      })
+      return { ok: true, message: 'Receipt confirmed. Transaction completed.' }
+    }
+
+    // Seller can only update shipping/handover details (cannot force completion)
+    const sellerAllowed = new Set(['scheduled', 'in-transit', 'cancelled'])
+    if (!sellerAllowed.has(status)) {
+      return {
+        ok: false,
+        message: 'Sellers can set status to scheduled, in transit, or cancelled.',
+      }
+    }
+
     await payload.update({
       collection: 'transactions',
       id: transactionId,
       overrideAccess: false,
       user,
       data: {
-        status: status as 'scheduled' | 'in-transit' | 'completed' | 'cancelled',
-        completedAt: status === 'completed' ? new Date().toISOString() : undefined,
+        status: status as 'scheduled' | 'in-transit' | 'cancelled',
         courierService: text(formData, 'courierService', 100) || undefined,
         trackingNumber: text(formData, 'trackingNumber', 120) || undefined,
         pickupDetails: text(formData, 'pickupDetails', 500) || undefined,
         trackingNote: text(formData, 'trackingNote', 500) || undefined,
-        buyerConfirmedReceipt: formData.get('confirmReceipt') === 'true' || undefined,
-        receiptConfirmedAt:
-          formData.get('confirmReceipt') === 'true' ? new Date().toISOString() : undefined,
       },
     })
-    return { ok: true, message: 'Transaction status updated.' }
+    return { ok: true, message: 'Handover details updated.' }
   } catch {
     return { ok: false, message: 'Unable to update this transaction.' }
   }

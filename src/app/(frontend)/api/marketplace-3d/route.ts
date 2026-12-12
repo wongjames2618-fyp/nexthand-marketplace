@@ -41,17 +41,47 @@ function displayLocation(value: unknown) {
   )
 }
 
-function modelType(category: string, title: string) {
-  const value = `${category} ${title}`.toLowerCase()
+function modelType(category: string, title: string, description = '') {
+  const titleLow = title.toLowerCase()
+  const value = `${category} ${title} ${description}`.toLowerCase()
+  if (/high[\s-]?top/.test(titleLow)) return 'hightop_sneakers'
+  if (/court/.test(titleLow) && /sneaker|shoe|trainer/.test(value)) return 'court_sneakers'
+  if (/suede/.test(titleLow) && /sneaker|shoe|trainer|walking/.test(value)) return 'suede_sneakers'
+  if (/sneaker|trainer|walking shoe|footwear|shoe/.test(titleLow)) return 'suede_sneakers'
+  if (/denim|jacket|coat|outerwear|cardigan|hoodie/.test(titleLow)) return 'denim_jacket'
+  if (/shirt|sweater|tee|apparel/.test(titleLow)) return 'apparel'
+  if (/vase/.test(titleLow) && /trio|three/.test(value)) return 'vase_trio'
+  if (/vase/.test(titleLow)) return 'vase_pair'
+  if (/pottery|centerpiece|ceramic|bowl|stoneware/.test(titleLow)) return 'pottery_centerpiece'
+  if (/pendant/.test(titleLow)) return 'pendant_lamp'
+  if (/lamp|light/.test(titleLow)) return 'desk_lamp'
+  if (/dining chair|chair pair/.test(titleLow)) return 'dining_chairs'
+  if (/rust|accent/.test(titleLow) && /chair/.test(titleLow)) return 'accent_chair'
+  if (/lounge|reading nook|plaid|mid-century|wood/.test(titleLow) && /chair/.test(titleLow)) return 'lounge_chair'
+  if (/chair|stool/.test(titleLow)) return 'study_chair'
+  if (/folding|bellows/.test(titleLow)) return 'folding_camera'
+  if (/rangefinder/.test(titleLow)) return 'rangefinder_camera'
+  if (/analog|photography kit|camera shelf|camera set/.test(titleLow)) return 'analog_photo_kit'
+  if (/camera/.test(titleLow)) return 'camera'
+  if (/novel|dragon raja|manga|comic|fiction/.test(titleLow)) return 'novel_book'
   if (/book|textbook/.test(value)) return 'textbook_stack'
-  if (/camera/.test(value)) return 'camera'
+  if (/guitar|ukulele/.test(value)) return 'acoustic_guitar'
   if (/keyboard/.test(value)) return 'mech_keyboard'
+  if (/mouse/.test(value)) return 'gaming_mouse'
   if (/headphone|headset/.test(value)) return 'headphones'
-  if (/chair/.test(value)) return 'study_chair'
-  if (/lamp|light/.test(value)) return 'desk_lamp'
-  if (/coffee/.test(value)) return 'coffee_maker'
+  if (/speaker|marshall|jbl/.test(value)) return 'speaker'
+  if (/tablet|ipad|wacom|stylus/.test(value)) return 'tablet_stylus'
+  if (/phone|iphone/.test(value)) return 'smartphone'
+  if (/coffee|espresso|nespresso/.test(value)) return 'coffee_maker'
+  if (/kettle/.test(value)) return 'electric_kettle'
+  if (/rice cooker/.test(value)) return 'rice_cooker'
+  if (/fridge/.test(value)) return 'mini_fridge'
+  if (/fan/.test(value)) return 'desk_fan'
   if (/bag|backpack/.test(value)) return 'backpack'
   if (/monitor|screen/.test(value)) return 'monitor'
+  if (category === 'fashion') return 'denim_jacket'
+  if (category === 'books') return 'novel_book'
+  if (category === 'home') return 'vase_pair'
   return category === 'tech' ? 'monitor' : 'storage_box'
 }
 
@@ -88,9 +118,20 @@ export async function GET() {
 
   const listings = result.docs.map((listing) => {
     const seller = sellers.get(relationID(listing.seller))
-    const image = Array.isArray(listing.images)
-      ? listing.images.find((entry) => entry && typeof entry === 'object' && entry.url)
-      : undefined
+    const images = Array.isArray(listing.images)
+      ? listing.images.flatMap((entry) =>
+          entry && typeof entry === 'object' && entry.url
+            ? [
+                {
+                  url: entry.url,
+                  alt: plainText(entry.alt || listing.title, 180),
+                  width: Number(entry.width) || 1200,
+                  height: Number(entry.height) || 1200,
+                },
+              ]
+            : [],
+        )
+      : []
     const suggestedLow = listing.suggestedPrice?.low ?? Math.round(listing.price * 0.85)
     const suggestedHigh = listing.suggestedPrice?.high ?? Math.round(listing.price * 1.1)
 
@@ -104,8 +145,9 @@ export async function GET() {
       description: plainText(listing.description, 1000),
       location: displayLocation(listing.location),
       ageMonths: listing.productAgeMonths ?? null,
-      photoUrl: image && typeof image === 'object' ? image.url : null,
-      modelType: modelType(listing.category, listing.title),
+      photoUrl: images[0]?.url ?? null,
+      images,
+      modelType: modelType(listing.category, listing.title, listing.description ?? ''),
       isOwner: Boolean(user && relationID(listing.seller) === String(user.id)),
       seller: {
         id: relationID(listing.seller),

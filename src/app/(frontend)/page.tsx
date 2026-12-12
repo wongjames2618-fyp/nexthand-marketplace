@@ -239,6 +239,7 @@ export default async function HomePage() {
     }))
     transactions = transactionResult.docs.map((transaction) => ({
       id: String(transaction.id),
+      role: relationID(transaction.seller) === String(user.id) ? 'seller' : 'buyer',
       status: transaction.status,
       price: transaction.agreedPrice,
       fulfilment: transaction.fulfilment,

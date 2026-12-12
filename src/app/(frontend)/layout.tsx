@@ -10,8 +10,8 @@ const title = makeSiteSettings.title ?? defaultTitle
 const description =
   makeSiteSettings.description ??
   'Discover, buy, and sell second-hand items nearby through a safer, simpler marketplace.'
-const favicon = makeSiteSettings.icons?.icon
-const socialImage = makeSiteSettings.openGraph?.image
+const favicon = makeSiteSettings.icons?.icon ?? '/nexthand-logo-badge.png'
+const socialImage = makeSiteSettings.openGraph?.image ?? '/nexthand-logo-badge.png'
 const googleAnalyticsId = sanitizeHtmlAttribute(makeSiteSettings.analytics?.googleAnalyticsId)
 
 export const metadata: Metadata = {
@@ -19,18 +19,19 @@ export const metadata: Metadata = {
   title,
   description,
   robots: makeSiteSettings.robots?.index === false ? { follow: false, index: false } : undefined,
-  icons: favicon ? { icon: favicon } : undefined,
+  icons: {
+    icon: favicon,
+    apple: favicon,
+  },
   openGraph: {
     title,
     description,
-    images: socialImage ? [socialImage] : undefined,
+    images: [socialImage],
   },
-  twitter: socialImage
-    ? {
-        card: 'summary_large_image',
-        images: [socialImage],
-      }
-    : undefined,
+  twitter: {
+    card: 'summary_large_image',
+    images: [socialImage],
+  },
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

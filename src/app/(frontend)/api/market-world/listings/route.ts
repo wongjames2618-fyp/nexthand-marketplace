@@ -91,7 +91,9 @@ export async function POST(request: Request) {
   const price = Number(data.get('price'))
   const originalPrice = Number(data.get('originalPrice')) || undefined
   const productAgeMonths = Number(data.get('productAgeMonths')) || undefined
-  const image = data.get('image')
+  const images = [...data.getAll('images'), data.get('image')]
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0)
+    .slice(0, 3)
 
   if (title.length < 3 || description.length < 20 || !location) {
     return Response.json(
@@ -102,31 +104,38 @@ export async function POST(request: Request) {
   if (!Number.isFinite(price) || price < 1 || price > 1_000_000) {
     return Response.json({ error: 'Enter a valid selling price.' }, { status: 400 })
   }
-  if (!(image instanceof File) || !image.type.startsWith('image/') || image.size === 0) {
-    return Response.json({ error: 'Add a product image before publishing.' }, { status: 400 })
-  }
-  if (image.size > 8 * 1024 * 1024) {
+  if (!images.length || images.some((image) => !image.type.startsWith('image/'))) {
     return Response.json(
-      { error: 'The prepared product image must be under 8 MB.' },
+      { error: 'Add at least one product image before publishing.' },
+      { status: 400 },
+    )
+  }
+  if (images.some((image) => image.size > 8 * 1024 * 1024)) {
+    return Response.json(
+      { error: 'Each prepared product image must be under 8 MB.' },
       { status: 400 },
     )
   }
 
   try {
     const payload = await getPayload({ config })
-    const media = await payload.create({
-      collection: 'media',
-      draft: false,
-      overrideAccess: false,
-      user,
-      data: { alt: `${title} listing photo` },
-      file: {
-        data: Buffer.from(await image.arrayBuffer()),
-        mimetype: image.type,
-        name: image.name || 'market-world-listing.jpg',
-        size: image.size,
-      },
-    })
+    const mediaIDs: string[] = []
+    for (const [index, image] of images.entries()) {
+      const media = await payload.create({
+        collection: 'media',
+        draft: false,
+        overrideAccess: false,
+        user,
+        data: { alt: `${title} listing photo ${index + 1}` },
+        file: {
+          data: Buffer.from(await image.arrayBuffer()),
+          mimetype: image.type,
+          name: image.name || `market-world-listing-${index + 1}.jpg`,
+          size: image.size,
+        },
+      })
+      mediaIDs.push(String(media.id))
+    }
     const listing = await payload.create({
       collection: 'listings',
       draft: false,
@@ -140,7 +149,7 @@ export async function POST(request: Request) {
           .replace(/(^-|-$)/g, '')}-${Date.now().toString(36)}`,
         seller: user.id,
         description,
-        images: [media.id],
+        images: mediaIDs,
         category,
         condition,
         brand: brand || undefined,

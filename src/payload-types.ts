@@ -231,6 +231,7 @@ export interface User {
   verificationMethod?: ('email' | 'phone' | 'identity') | null;
   verifiedAt?: string | null;
   university?: string | null;
+  studentVerificationRequired?: boolean | null;
   accountStatus: 'active' | 'suspended';
   rating?: number | null;
   reviewCount?: number | null;
@@ -969,6 +970,7 @@ export interface UsersSelect<T extends boolean = true> {
   verificationMethod?: T;
   verifiedAt?: T;
   university?: T;
+  studentVerificationRequired?: T;
   accountStatus?: T;
   rating?: T;
   reviewCount?: T;

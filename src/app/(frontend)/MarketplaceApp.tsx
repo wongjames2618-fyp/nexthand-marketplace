@@ -88,6 +88,7 @@ export type NotificationSummary = {
 
 export type TransactionSummary = {
   id: string
+  role?: 'buyer' | 'seller'
   status: string
   price: number
   fulfilment: string
@@ -138,6 +139,7 @@ type IconName =
   | 'bell'
   | 'chevron'
   | 'close'
+  | 'expand'
   | 'filter'
   | 'flag'
   | 'grid'
@@ -218,6 +220,7 @@ function Icon({
     bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />,
     chevron: <path d="m9 18 6-6-6-6" />,
     close: <path d="m6 6 12 12M18 6 6 18" />,
+    expand: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
     filter: <path d="M4 6h16M7 12h10M10 18h4" />,
     flag: <path d="M6 21V4m0 1h10l-2 3 2 3H6" />,
     grid: (
@@ -396,6 +399,184 @@ function EmptyImage({ title }: { title: string }) {
   )
 }
 
+function ListingGallery({ listing }: { listing: ListingCard }) {
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const touchStartX = useRef<number | null>(null)
+  const images = listing.images
+  const image = images[activeIndex] ?? images[0]
+
+  const move = (direction: number) => {
+    if (images.length < 2) return
+    setActiveIndex((current) => (current + direction + images.length) % images.length)
+  }
+
+  useEffect(() => {
+    setActiveIndex(0)
+    setLightboxOpen(false)
+  }, [listing.id])
+
+  useEffect(() => {
+    if (!lightboxOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightboxOpen(false)
+      if (event.key === 'ArrowLeft') move(-1)
+      if (event.key === 'ArrowRight') move(1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [images.length, lightboxOpen])
+
+  const finishSwipe = (clientX: number) => {
+    if (touchStartX.current === null) return
+    const distance = clientX - touchStartX.current
+    touchStartX.current = null
+    if (Math.abs(distance) > 45) move(distance > 0 ? -1 : 1)
+  }
+
+  if (!image) {
+    return (
+      <div className="min-h-[24rem] bg-[#e8e0d4] md:min-h-[42rem]">
+        <EmptyImage title={listing.title} />
+      </div>
+    )
+  }
+
+  const navigation = images.length > 1 && (
+    <>
+      <button
+        type="button"
+        className="absolute left-3 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-[#18392f]/85 text-white shadow-lg backdrop-blur transition hover:bg-[#18392f]"
+        onClick={(event) => {
+          event.stopPropagation()
+          move(-1)
+        }}
+        aria-label="View previous photo"
+      >
+        <Icon name="chevron" className="size-5 rotate-180" />
+      </button>
+      <button
+        type="button"
+        className="absolute right-3 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-[#18392f]/85 text-white shadow-lg backdrop-blur transition hover:bg-[#18392f]"
+        onClick={(event) => {
+          event.stopPropagation()
+          move(1)
+        }}
+        aria-label="View next photo"
+      >
+        <Icon name="chevron" className="size-5" />
+      </button>
+    </>
+  )
+
+  return (
+    <>
+      <div
+        className="relative min-h-[24rem] overflow-hidden bg-[#e8e0d4] md:min-h-[42rem]"
+        onTouchStart={(event) => {
+          touchStartX.current = event.touches[0]?.clientX ?? null
+        }}
+        onTouchEnd={(event) => finishSwipe(event.changedTouches[0]?.clientX ?? 0)}
+      >
+        <button
+          type="button"
+          className="absolute inset-0 cursor-zoom-in"
+          onClick={() => setLightboxOpen(true)}
+          aria-label={`View ${listing.title} photo ${activeIndex + 1} full screen`}
+        >
+          <Image
+            src={image.url}
+            alt={image.alt}
+            fill
+            sizes="(max-width: 768px) 100vw, 55vw"
+            className="object-contain p-3 sm:p-6"
+          />
+        </button>
+        {navigation}
+        <button
+          type="button"
+          className="absolute right-3 top-3 z-10 flex min-h-10 items-center gap-2 rounded-full bg-[#18392f]/85 px-3 text-[10px] font-extrabold text-white shadow-lg backdrop-blur transition hover:bg-[#18392f]"
+          onClick={() => setLightboxOpen(true)}
+        >
+          <Icon name="expand" className="size-4" />
+          Full screen
+        </button>
+        <div className="absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 gap-2 overflow-x-auto rounded-2xl bg-[#18392f]/80 p-2 shadow-xl backdrop-blur">
+          {images.map((thumbnail, index) => (
+            <button
+              type="button"
+              key={thumbnail.id || thumbnail.url}
+              className={`relative size-12 shrink-0 overflow-hidden rounded-xl border-2 bg-[#fffdf7] transition ${
+                index === activeIndex ? 'border-[#efb856]' : 'border-transparent opacity-70'
+              }`}
+              onClick={() => setActiveIndex(index)}
+              aria-label={`View photo ${index + 1} of ${images.length}`}
+              aria-current={index === activeIndex}
+            >
+              <Image src={thumbnail.url} alt="" fill sizes="48px" className="object-cover" />
+            </button>
+          ))}
+          <span className="grid min-w-12 place-items-center px-1 text-[10px] font-bold text-white">
+            {activeIndex + 1}/{images.length}
+          </span>
+        </div>
+      </div>
+
+      {lightboxOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-[#07120f]/95 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${listing.title} photo gallery`}
+          onMouseDown={() => setLightboxOpen(false)}
+          onTouchStart={(event) => {
+            touchStartX.current = event.touches[0]?.clientX ?? null
+          }}
+          onTouchEnd={(event) => finishSwipe(event.changedTouches[0]?.clientX ?? 0)}
+        >
+          <div className="relative h-full w-full" onMouseDown={(event) => event.stopPropagation()}>
+            <Image
+              src={image.url}
+              alt={image.alt}
+              fill
+              priority
+              sizes="100vw"
+              className="object-contain p-4 pb-24 pt-16 sm:p-12 sm:pb-28"
+            />
+            {navigation}
+            <div className="absolute left-4 top-4 rounded-full bg-black/45 px-4 py-2 text-xs font-bold text-white backdrop-blur">
+              {activeIndex + 1} of {images.length}
+            </div>
+            <button
+              type="button"
+              className="absolute right-4 top-4 z-20 grid size-11 place-items-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/25"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close full-screen gallery"
+            >
+              <Icon name="close" />
+            </button>
+            <div className="absolute inset-x-4 bottom-4 z-20 flex justify-center gap-2 overflow-x-auto">
+              {images.map((thumbnail, index) => (
+                <button
+                  type="button"
+                  key={thumbnail.id || thumbnail.url}
+                  className={`relative h-14 w-12 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition ${
+                    index === activeIndex ? 'border-[#efb856]' : 'border-white/20 opacity-60'
+                  }`}
+                  onClick={() => setActiveIndex(index)}
+                  aria-label={`View photo ${index + 1} of ${images.length}`}
+                >
+                  <Image src={thumbnail.url} alt="" fill sizes="48px" className="object-cover" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 function StudentVerifiedBadge({ compact = false }: { compact?: boolean }) {
   return (
     <span
@@ -438,7 +619,11 @@ export default function MarketplaceApp({
   const [imageSearchName, setImageSearchName] = useState('')
   const [category, setCategory] = useState('all')
   const [condition, setCondition] = useState('all')
-  const [maxPrice, setMaxPrice] = useState(500)
+  const [maxPrice, setMaxPrice] = useState<number | null>(null)
+  const sliderMax = useMemo(() => {
+    const highest = listings.reduce((max, item) => Math.max(max, item.price), 0)
+    return Math.max(500, Math.ceil(highest / 100) * 100)
+  }, [listings])
   const [saved, setSaved] = useState(new Set(favoriteIds))
   const [selected, setSelected] = useState<ListingCard | null>(null)
   const [panel, setPanel] = useState<
@@ -463,6 +648,9 @@ export default function MarketplaceApp({
   const [editing, setEditing] = useState<ListingCard | null>(null)
   const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
   const [paymentStep, setPaymentStep] = useState<'form' | 'processing' | 'success'>('form')
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState(
+    currentUser?.paymentMethods[0] ?? 'card',
+  )
   const [prototypeVerified, setPrototypeVerified] = useState(
     currentUser?.verificationStatus === 'verified',
   )
@@ -500,7 +688,7 @@ export default function MarketplaceApp({
           search.includes(query.toLowerCase()) &&
           (category === 'all' || listing.category === category) &&
           (condition === 'all' || listing.condition === condition) &&
-          listing.price <= maxPrice &&
+          (maxPrice === null || listing.price <= maxPrice) &&
           listing.status === 'active'
         )
       }),
@@ -512,10 +700,11 @@ export default function MarketplaceApp({
   const ranked = useMemo(() => {
     const qualityScore: Record<string, number> = { new: 24, 'like-new': 22, good: 17, fair: 10 }
     const userState = currentUser?.location.split(',').at(-1)?.trim().toLowerCase()
+    const priceCeiling = maxPrice ?? sliderMax
 
     return [...filtered].sort((left, right) => {
       const score = (listing: ListingCard) => {
-        const affordability = Math.max(0, 28 - (listing.price / Math.max(maxPrice, 1)) * 18)
+        const affordability = Math.max(0, 28 - (listing.price / Math.max(priceCeiling, 1)) * 18)
         const nearby =
           userState && listing.location.toLowerCase().includes(userState)
             ? 24
@@ -532,7 +721,7 @@ export default function MarketplaceApp({
 
       return score(right) - score(left)
     })
-  }, [currentUser?.location, filtered, maxPrice, saved])
+  }, [currentUser?.location, filtered, maxPrice, saved, sliderMax])
   const shareUsers = useMemo(() => {
     const users = new Map<
       string,
@@ -887,17 +1076,22 @@ export default function MarketplaceApp({
       <header className="sticky top-0 z-40 border-b border-[#18392f]/10 bg-[#f5f1e8]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-[4.75rem] max-w-[1600px] items-center gap-4 px-4 sm:px-7">
           <button
-            className="flex items-center gap-2.5"
+            className="flex shrink-0 items-center"
             onClick={() => {
               setMode('feed')
               window.scrollTo({ top: 0, behavior: 'smooth' })
             }}
             aria-label="NextHand home"
           >
-            <span className="grid size-9 place-items-center rounded-[0.65rem_0.65rem_0.65rem_0] bg-[#18392f] font-serif text-xl italic text-[#fffdf7]">
-              N
-            </span>
-            <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
+            <Image
+              src="/nexthand-logo.png"
+              alt="NextHand"
+              width={640}
+              height={389}
+              priority
+              unoptimized
+              className="h-11 w-auto object-contain sm:h-12"
+            />
           </button>
 
           <div className="mx-auto flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2 rounded-xl border border-[#18392f]/10 bg-[#fffdf7] px-3 text-[#52705e]">
@@ -1237,19 +1431,33 @@ export default function MarketplaceApp({
                   ))}
                 </select>
               </label>
-              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
-                Price up to <span className="float-right text-[#d8704b]">RM {maxPrice}</span>
+              <div className="border-t border-[#18392f]/10 py-4 text-xs font-bold">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Price up to</span>
+                  <span className="text-[#d8704b]">
+                    {maxPrice === null ? 'No limit' : `RM ${maxPrice}`}
+                  </span>
+                </div>
                 <input
                   aria-label="Maximum price"
                   className="mt-4 w-full accent-[#d8704b]"
                   type="range"
                   min="25"
-                  max="500"
+                  max={sliderMax}
                   step="25"
-                  value={maxPrice}
+                  value={maxPrice ?? sliderMax}
                   onChange={(event) => setMaxPrice(Number(event.target.value))}
                 />
-              </label>
+                <label className="mt-3 flex cursor-pointer items-center gap-2 text-[11px] font-medium text-[#52705e]">
+                  <input
+                    type="checkbox"
+                    className="accent-[#d8704b]"
+                    checked={maxPrice === null}
+                    onChange={(event) => setMaxPrice(event.target.checked ? null : 500)}
+                  />
+                  No budget limit
+                </label>
+              </div>
               <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
                 Location
                 <div className="mt-2 flex items-center gap-2 rounded-lg bg-[#f4efe5] px-3 py-2.5 font-medium text-[#52705e]">
@@ -1261,7 +1469,7 @@ export default function MarketplaceApp({
                 onClick={() => {
                   setCategory('all')
                   setCondition('all')
-                  setMaxPrice(500)
+                  setMaxPrice(null)
                   setQuery('')
                 }}
               >
@@ -1341,7 +1549,7 @@ export default function MarketplaceApp({
                     onClick={() => {
                       setCategory('all')
                       setCondition('all')
-                      setMaxPrice(500)
+                      setMaxPrice(null)
                       setQuery('')
                     }}
                   >
@@ -1405,23 +1613,8 @@ export default function MarketplaceApp({
           wide
         >
           <div className="grid md:grid-cols-[1.08fr_0.92fr]">
-            <div className="relative min-h-[24rem] bg-[#e8e0d4] md:min-h-[42rem]">
-              {selected.images[0] ? (
-                <Image
-                  src={selected.images[0].url}
-                  alt={selected.images[0].alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 55vw"
-                  className="object-cover"
-                />
-              ) : (
-                <EmptyImage title={selected.title} />
-              )}
-              {selected.images.length > 1 && (
-                <span className="absolute bottom-4 left-4 rounded-full bg-black/50 px-3 py-1.5 text-[10px] font-bold text-white backdrop-blur">
-                  {selected.images.length} photos
-                </span>
-              )}
+            <div className="relative">
+              <ListingGallery listing={selected} />
               <span
                 className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] shadow-lg ${listingStatusClass(selected.status)}`}
               >
@@ -1514,6 +1707,7 @@ export default function MarketplaceApp({
                       setCheckoutItem(selected)
                       setSelected(null)
                       setPaymentStep('form')
+                      setCheckoutPaymentMethod(currentUser?.paymentMethods[0] ?? 'card')
                       setPanel('payment')
                     }
                     requireAccount(undefined, openCheckout)
@@ -1855,6 +2049,14 @@ export default function MarketplaceApp({
       {panel === 'auth' && (
         <Sheet title="Account" onClose={() => setPanel(null)}>
           <div className="p-6 sm:p-10">
+            <Image
+              src="/nexthand-logo.png"
+              alt="NextHand"
+              width={640}
+              height={389}
+              unoptimized
+              className="mb-3 h-10 w-auto object-contain"
+            />
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
               Your NextHand
             </p>
@@ -2009,9 +2211,14 @@ export default function MarketplaceApp({
           {sellerJustApproved ? (
             <div className="grid min-h-[34rem] place-items-center bg-[#18392f] p-7 text-center text-white sm:p-12">
               <div className="max-w-xl">
-                <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#efb856] text-[#18392f]">
-                  <Icon name="spark" className="size-7" />
-                </span>
+                <Image
+                  src="/nexthand-logo-badge.png"
+                  alt="NextHand"
+                  width={512}
+                  height={512}
+                  unoptimized
+                  className="mx-auto size-16 rounded-2xl shadow-lg"
+                />
                 <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#efb856]">
                   Seller identity approved
                 </p>
@@ -2768,113 +2975,215 @@ export default function MarketplaceApp({
                 <h3 className="mb-3 text-sm font-bold">Purchase & sale history</h3>
                 <div className="grid gap-2">
                   {transactions.length ? (
-                    transactions.map((transaction) => (
-                      <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
-                        <div className="flex justify-between gap-3">
-                          <p className="text-xs font-bold">{transaction.listingTitle}</p>
-                          <strong className="font-serif text-lg">RM {transaction.price}</strong>
-                        </div>
-                        <p className="mt-1 text-[10px] capitalize text-[#718078]">
-                          {transaction.status} · {transaction.fulfilment}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-[8px] font-bold uppercase text-emerald-800">
-                            Payment {transaction.paymentStatus}
-                          </span>
-                          {transaction.trackingNumber && (
-                            <span className="rounded-full bg-white px-2 py-1 text-[8px] font-bold">
-                              Tracking {transaction.trackingNumber}
+                    transactions.map((transaction) => {
+                      const isSeller =
+                        transaction.role === 'seller' ||
+                        (transaction.role !== 'buyer' &&
+                          myListings.some((listing) => listing.title === transaction.listingTitle))
+
+                      return (
+                        <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
+                          <div className="flex justify-between gap-3">
+                            <p className="text-xs font-bold">{transaction.listingTitle}</p>
+                            <strong className="font-serif text-lg">RM {transaction.price}</strong>
+                          </div>
+                          <p className="mt-1 text-[10px] capitalize text-[#718078]">
+                            {transaction.status} · {transaction.fulfilment}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            <span className="rounded-full bg-[#18392f]/10 px-2 py-1 text-[8px] font-bold uppercase text-[#18392f]">
+                              {isSeller ? 'Sold by you' : 'Purchased'}
                             </span>
-                          )}
-                          {transaction.buyerConfirmedReceipt && (
-                            <span className="rounded-full bg-[#efb856]/30 px-2 py-1 text-[8px] font-bold">
-                              Receipt confirmed
+                            <span className="rounded-full bg-emerald-100 px-2 py-1 text-[8px] font-bold uppercase text-emerald-800">
+                              Payment {transaction.paymentStatus}
                             </span>
-                          )}
-                        </div>
-                        {transaction.status !== 'completed' ? (
-                          <details className="mt-2">
-                            <summary className="text-[10px] font-bold text-[#d8704b]">
-                              Manage delivery or pickup
-                            </summary>
-                            <form
-                              className="mt-2 grid grid-cols-2 gap-2"
-                              action={(data) => runAction(() => updateTransactionAction(data))}
-                            >
-                              <input type="hidden" name="transactionId" value={transaction.id} />
-                              <select
-                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
-                                name="status"
-                                defaultValue={transaction.status}
+                            {transaction.trackingNumber && (
+                              <span className="rounded-full bg-white px-2 py-1 text-[8px] font-bold">
+                                Tracking {transaction.trackingNumber}
+                              </span>
+                            )}
+                            {transaction.buyerConfirmedReceipt && (
+                              <span className="rounded-full bg-[#efb856]/30 px-2 py-1 text-[8px] font-bold">
+                                Receipt confirmed
+                              </span>
+                            )}
+                          </div>
+
+                          {transaction.status !== 'completed' ? (
+                            isSeller ? (
+                              <details className="mt-2">
+                                <summary className="text-[10px] font-bold text-[#d8704b]">
+                                  Update delivery or pickup
+                                </summary>
+                                <form
+                                  className="mt-2 grid grid-cols-2 gap-2"
+                                  action={(data) => runAction(() => updateTransactionAction(data))}
+                                >
+                                  <input
+                                    type="hidden"
+                                    name="transactionId"
+                                    value={transaction.id}
+                                  />
+                                  <select
+                                    className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                    name="status"
+                                    defaultValue={transaction.status}
+                                  >
+                                    <option value="scheduled">Scheduled</option>
+                                    <option value="in-transit">In transit</option>
+                                    <option value="cancelled">Cancelled</option>
+                                  </select>
+                                  <input
+                                    className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                    name="courierService"
+                                    defaultValue={transaction.courierService}
+                                    placeholder="Courier service"
+                                  />
+                                  <input
+                                    className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                    name="trackingNumber"
+                                    defaultValue={transaction.trackingNumber}
+                                    placeholder="Tracking number"
+                                  />
+                                  <input
+                                    className="rounded-lg bg-white px-2 py-2 text-[10px]"
+                                    name="pickupDetails"
+                                    defaultValue={transaction.pickupDetails}
+                                    placeholder="Pickup place/time"
+                                  />
+                                  <input
+                                    className="col-span-2 rounded-lg bg-white px-2 py-2 text-[10px]"
+                                    name="trackingNote"
+                                    defaultValue={transaction.trackingNote}
+                                    placeholder="Latest handover update"
+                                  />
+                                  <p className="col-span-2 text-[9px] text-[#718078]">
+                                    Order completes once the buyer confirms receipt.
+                                  </p>
+                                  <button className="col-span-2 justify-self-start text-[10px] font-bold text-[#d8704b]">
+                                    Save handover details
+                                  </button>
+                                </form>
+                              </details>
+                            ) : (
+                              <details className="mt-2">
+                                <summary className="text-[10px] font-bold text-[#d8704b]">
+                                  View handover &amp; confirm receipt
+                                </summary>
+                                <div className="mt-2 grid gap-1.5 rounded-lg bg-white p-2.5 text-[10px] text-[#52705e]">
+                                  {transaction.courierService && (
+                                    <p>
+                                      <strong className="text-[#18392f]">Courier:</strong>{' '}
+                                      {transaction.courierService}
+                                    </p>
+                                  )}
+                                  {transaction.trackingNumber && (
+                                    <p>
+                                      <strong className="text-[#18392f]">Tracking no.:</strong>{' '}
+                                      {transaction.trackingNumber}
+                                    </p>
+                                  )}
+                                  {transaction.pickupDetails && (
+                                    <p>
+                                      <strong className="text-[#18392f]">Pickup / meetup:</strong>{' '}
+                                      {transaction.pickupDetails}
+                                    </p>
+                                  )}
+                                  {transaction.trackingNote && (
+                                    <p>
+                                      <strong className="text-[#18392f]">Latest update:</strong>{' '}
+                                      {transaction.trackingNote}
+                                    </p>
+                                  )}
+                                  {!transaction.courierService &&
+                                    !transaction.trackingNumber &&
+                                    !transaction.pickupDetails &&
+                                    !transaction.trackingNote && (
+                                      <p className="text-[#718078]">
+                                        Waiting for the seller to provide delivery or meetup
+                                        details.
+                                      </p>
+                                    )}
+                                </div>
+                                <form
+                                  className="mt-2 grid gap-2"
+                                  action={(data) => runAction(() => updateTransactionAction(data))}
+                                >
+                                  <input
+                                    type="hidden"
+                                    name="transactionId"
+                                    value={transaction.id}
+                                  />
+                                  <input type="hidden" name="status" value="completed" />
+                                  <input
+                                    type="hidden"
+                                    name="courierService"
+                                    value={transaction.courierService}
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="trackingNumber"
+                                    value={transaction.trackingNumber}
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="pickupDetails"
+                                    value={transaction.pickupDetails}
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="trackingNote"
+                                    value={transaction.trackingNote}
+                                  />
+                                  <label className="flex items-center gap-2 text-[9px]">
+                                    <input
+                                      type="checkbox"
+                                      name="confirmReceipt"
+                                      value="true"
+                                      required
+                                    />
+                                    I confirm that I have received this item
+                                  </label>
+                                  <button className="justify-self-start rounded-lg bg-[#18392f] px-3 py-1.5 text-[10px] font-bold text-white">
+                                    Confirm item received
+                                  </button>
+                                </form>
+                              </details>
+                            )
+                          ) : (
+                            <details className="mt-2">
+                              <summary className="text-[10px] font-bold text-[#d8704b]">
+                                Leave a review
+                              </summary>
+                              <form
+                                className="mt-2 grid gap-2"
+                                action={(data) => runAction(() => submitReviewAction(data))}
                               >
-                                <option value="scheduled">Scheduled</option>
-                                <option value="in-transit">In transit</option>
-                                <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
-                              </select>
-                              <input
-                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
-                                name="courierService"
-                                defaultValue={transaction.courierService}
-                                placeholder="Courier service"
-                              />
-                              <input
-                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
-                                name="trackingNumber"
-                                defaultValue={transaction.trackingNumber}
-                                placeholder="Tracking number"
-                              />
-                              <input
-                                className="rounded-lg bg-white px-2 py-2 text-[10px]"
-                                name="pickupDetails"
-                                defaultValue={transaction.pickupDetails}
-                                placeholder="Pickup place/time"
-                              />
-                              <input
-                                className="col-span-2 rounded-lg bg-white px-2 py-2 text-[10px]"
-                                name="trackingNote"
-                                defaultValue={transaction.trackingNote}
-                                placeholder="Latest handover update"
-                              />
-                              <label className="col-span-2 flex items-center gap-2 text-[9px]">
-                                <input type="checkbox" name="confirmReceipt" value="true" />
-                                Buyer confirms the item has been received
-                              </label>
-                              <button className="col-span-2 justify-self-start text-[10px] font-bold text-[#d8704b]">
-                                Save handover status
-                              </button>
-                            </form>
-                          </details>
-                        ) : (
-                          <details className="mt-2">
-                            <summary className="text-[10px] font-bold text-[#d8704b]">
-                              Leave a review
-                            </summary>
-                            <form
-                              className="mt-2 grid gap-2"
-                              action={(data) => runAction(() => submitReviewAction(data))}
-                            >
-                              <input type="hidden" name="transactionId" value={transaction.id} />
-                              <select className="rounded-lg bg-white p-2 text-[10px]" name="rating">
-                                <option value="5">5 — Excellent</option>
-                                <option value="4">4 — Good</option>
-                                <option value="3">3 — Okay</option>
-                                <option value="2">2 — Poor</option>
-                                <option value="1">1 — Very poor</option>
-                              </select>
-                              <textarea
-                                className="rounded-lg bg-white p-2 text-[10px]"
-                                name="comment"
-                                placeholder="Share your experience"
-                              />
-                              <button className="justify-self-start text-[10px] font-bold">
-                                Publish review
-                              </button>
-                            </form>
-                          </details>
-                        )}
-                      </div>
-                    ))
+                                <input type="hidden" name="transactionId" value={transaction.id} />
+                                <select
+                                  className="rounded-lg bg-white p-2 text-[10px]"
+                                  name="rating"
+                                >
+                                  <option value="5">5 — Excellent</option>
+                                  <option value="4">4 — Good</option>
+                                  <option value="3">3 — Okay</option>
+                                  <option value="2">2 — Poor</option>
+                                  <option value="1">1 — Very poor</option>
+                                </select>
+                                <textarea
+                                  className="rounded-lg bg-white p-2 text-[10px]"
+                                  name="comment"
+                                  placeholder="Share your experience"
+                                />
+                                <button className="justify-self-start text-[10px] font-bold">
+                                  Publish review
+                                </button>
+                              </form>
+                            </details>
+                          )}
+                        </div>
+                      )
+                    })
                   ) : (
                     <p className="rounded-xl border border-dashed border-[#18392f]/15 p-6 text-center text-xs text-[#718078]">
                       Completed purchases and sales will appear here.
@@ -3472,42 +3781,12 @@ export default function MarketplaceApp({
                 >
                   <input type="hidden" name="listingId" value={checkoutItem.id} />
                   <label className="grid gap-1.5 text-xs font-bold">
-                    Cardholder name
-                    <input
-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                      required
-                      placeholder="Alex Morgan"
-                    />
-                  </label>
-                  <label className="grid gap-1.5 text-xs font-bold">
-                    Prototype card number
-                    <input
-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                      required
-                      inputMode="numeric"
-                      defaultValue="4242 4242 4242 4242"
-                    />
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <input
-                      aria-label="Expiry date"
-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                      required
-                      defaultValue="12/30"
-                    />
-                    <input
-                      aria-label="Security code"
-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
-                      required
-                      defaultValue="123"
-                    />
-                  </div>
-                  <label className="grid gap-1.5 text-xs font-bold">
                     Payment method
                     <select
                       className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
                       name="paymentMethod"
-                      defaultValue={currentUser?.paymentMethods[0] ?? 'card'}
+                      value={checkoutPaymentMethod}
+                      onChange={(event) => setCheckoutPaymentMethod(event.target.value)}
                     >
                       <option value="online-banking">Online banking</option>
                       <option value="card">Credit / debit card</option>
@@ -3515,6 +3794,41 @@ export default function MarketplaceApp({
                       <option value="tng-ewallet">Touch ‘n Go eWallet</option>
                     </select>
                   </label>
+                  {checkoutPaymentMethod === 'card' && (
+                    <>
+                      <label className="grid gap-1.5 text-xs font-bold">
+                        Cardholder name
+                        <input
+                          className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                          required
+                          placeholder="Alex Morgan"
+                        />
+                      </label>
+                      <label className="grid gap-1.5 text-xs font-bold">
+                        Prototype card number
+                        <input
+                          className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                          required
+                          inputMode="numeric"
+                          defaultValue="4242 4242 4242 4242"
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <input
+                          aria-label="Expiry date"
+                          className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                          required
+                          defaultValue="12/30"
+                        />
+                        <input
+                          aria-label="Security code"
+                          className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+                          required
+                          defaultValue="123"
+                        />
+                      </div>
+                    </>
+                  )}
                   <label className="grid gap-1.5 text-xs font-bold">
                     Handover method
                     <select

@@ -1,0 +1,939 @@
+status: exited
+stdout file: /figaro/tool-output/bash/1/stdout (58411 bytes)
+stderr file: /figaro/tool-output/bash/1/stderr (0 bytes)
+exit code: 0
+
+OUTPUT TRUNCATED: the head-and-tail previews below are INCOMPLETE; the middle is omitted. Complete output is saved at the stdout/stderr paths above. If your task depends on omitted content, you MUST use `read` on the relevant file and follow its continuation offsets through the required content before generating or changing code. Do not guess or infer omitted content from the preview. Reading with bash again can truncate again.
+
+--- stdout (head + tail; full output in file above) ---
+6-import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
+7-import {
+8-  blockUserAction,
+9-  continueAsDemoAction,
+10-  createListingAction,
+11-  createOfferAction,
+12-  createPrototypePaymentAction,
+13-  loginAction,
+14-  logoutAction,
+15-  manageListingAction,
+16-  reportListingAction,
+17-  signupAction,
+18:  submitSellerIdentityAction,
+19-  submitReviewAction,
+20-  toggleFavoriteAction,
+21-  updateTransactionAction,
+22-  updatePaymentMethodsAction,
+23-  updateProfileAction,
+24-  verifyStudentAction,
+25-  type ActionResult,
+26-} from './actions'
+27-
+28-export type ListingCard = {
+29-  id: string
+30-  title: string
+--
+44-  seller: {
+45-    id: string
+46-    displayName: string
+47-    username: string
+48-    location: string
+49-    rating: number
+50-    reviewCount: number
+51-    verificationStatus: string
+52-    university: string
+53-    completedTransactionCount: number
+54-    sellerName: string
+55-    experience: string
+56:    yearsSelling: number
+57-    categories: string[]
+58-    sellingStory: string
+59-    sellerSince: string
+60-  }
+61-  createdAt: string
+62-}
+63-
+64-export type AppUser = {
+65-  id: string
+66-  displayName: string
+67-  username: string
+68-  location: string
+--
+409-    >
+410-      <Icon name="spark" className={compact ? 'size-3' : 'size-3.5'} />
+411-      Student verified{university ? ` · ${university}` : ''}
+412-    </span>
+413-  )
+414-}
+415-
+416-export default function MarketplaceApp({
+417-  listings,
+418-  currentUser: initialUser,
+419-  favoriteIds,
+420-  notifications,
+421:  sellerApproved: initialSellerApproved,
+422-  transactions,
+423-  conversations,
+424-}: {
+425-  listings: ListingCard[]
+426-  currentUser: AppUser | null
+427-  favoriteIds: string[]
+428-  notifications: NotificationSummary[]
+429:  sellerApproved: boolean
+430-  transactions: TransactionSummary[]
+431-  conversations: ConversationSummary[]
+432-}) {
+433-  const router = useRouter()
+434-  const [isPending, startTransition] = useTransition()
+435-  const [currentUser, setCurrentUser] = useState(initialUser)
+436:  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+437:  const [sellerJustApproved, setSellerJustApproved] = useState(false)
+438-  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
+439-  const demoSessionAttempted = useRef(false)
+440-  const [mode, setMode] = useState<'feed' | 'market'>('feed')
+441-  const [query, setQuery] = useState('')
+442-  const [imageSearchName, setImageSearchName] = useState('')
+443-  const [category, setCategory] = useState('all')
+444-  const [condition, setCondition] = useState('all')
+445-  const [maxPrice, setMaxPrice] = useState(500)
+446-  const [saved, setSaved] = useState(new Set(favoriteIds))
+447-  const [selected, setSelected] = useState<ListingCard | null>(null)
+448-  const [panel, setPanel] = useState<
+449-    | 'auth'
+--
+474-  )
+475-  const [aiAnalyzing, setAiAnalyzing] = useState(false)
+476-  const [aiSuggestion, setAiSuggestion] = useState<AIListingSuggestion | null>(null)
+477-  const [aiError, setAiError] = useState('')
+478-  const [aiPhotoFiles, setAiPhotoFiles] = useState<FileList | null>(null)
+479-  const [preparingPhotos, setPreparingPhotos] = useState(false)
+480-  const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
+481-  const [chatMessages, setChatMessages] = useState([
+482-    { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
+483-  ])
+484-  const [shareItem, setShareItem] = useState<ListingCard | null>(null)
+485-  const [shareRecipients, setShareRecipients] = useState<Set<string>>(new Set())
+486:  const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
+487-  const [reportingListing, setReportingListing] = useState<ListingCard | null>(null)
+488-  const [detailMoreOpen, setDetailMoreOpen] = useState(false)
+489-  const [feedMoreOpen, setFeedMoreOpen] = useState<string | null>(null)
+490-  const [chatReturnTo, setChatReturnTo] = useState<'offer' | 'seller' | 'inbox'>('inbox')
+491-  const authFieldClass = (field: string) =>
+492-    `h-12 rounded-xl border px-4 text-sm outline-none transition ${
+493-      authResult?.fieldErrors?.[field]
+494-        ? 'border-red-400 bg-red-50 text-red-950 placeholder:text-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-200'
+495-        : 'border-[#18392f]/12 bg-white focus:border-[#d8704b] focus:ring-2 focus:ring-[#d8704b]/15'
+496-    }`
+497-
+498-  const filtered = useMemo(
+--
+618-          setAuthMode('login')
+619-          setPanel('auth')
+620-          setAuthResult(result)
+621-        }
+622-      })
+623-      return false
+624-    }
+625-    if (nextPanel) setPanel(nextPanel)
+626-    onReady?.()
+627-    return true
+628-  }
+629-
+630:  function openSelling() {
+631:    if (sellerApproved) {
+632:      requireAccount('sell')
+633-      return
+634-    }
+635:    requireAccount('seller', () => setSellerJustApproved(false))
+636-  }
+637-
+638-  function runPrototypeImageSearch(files: FileList | null) {
+639-    const file = files?.[0]
+640-    if (!file) return
+641-    const filename = file.name.toLowerCase()
+642-    const inferredCategory = filename.match(/camera|phone|laptop|computer|headphone|mouse/)
+643-      ? 'tech'
+644-      : filename.match(/book|textbook|novel/)
+645-        ? 'books'
+646-        : filename.match(/shirt|shoe|dress|bag/)
+647-          ? 'fashion'
+--
+940-            onClick={() => requireAccount('notifications')}
+941-            aria-label="Notifications"
+942-          >
+943-            <Icon name="bell" className="size-[1.15rem]" />
+944-            {unreadCount > 0 && (
+945-              <span className="absolute -right-0.5 -top-0.5 grid size-4 place-items-center rounded-full bg-[#d8704b] text-[9px] font-bold text-white">
+946-                {unreadCount}
+947-              </span>
+948-            )}
+949-          </button>
+950-          <button
+951-            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#18392f] px-4 text-xs font-bold text-[#fffdf7] transition hover:-translate-y-0.5 hover:bg-[#275345] sm:flex"
+952:            onClick={openSelling}
+953-          >
+954:            <Icon name="plus" className="size-4" /> Sell
+955-          </button>
+956-          <button
+957-            className="grid size-10 place-items-center rounded-full bg-[#efb856] text-xs font-extrabold"
+958-            onClick={() => (currentUser ? setPanel('account') : setPanel('auth'))}
+959-            aria-label={currentUser ? 'Open account' : 'Sign in'}
+960-          >
+961-            {currentUser ? (
+962-              currentUser.displayName
+963-                .split(' ')
+964-                .map((part) => part[0])
+965-                .join('')
+966-                .slice(0, 2)
+--
+1019-                      <div className="mt-5 flex flex-wrap items-center gap-3">
+1020-                        <strong className="font-serif text-3xl font-normal">
+1021-                          RM {listing.price}
+1022-                        </strong>
+1023-                        <span className="h-5 w-px bg-white/25" />
+1024-                        <span className="flex items-center gap-1.5 text-xs text-white/80">
+1025-                          <Icon name="map" className="size-4" />
+1026-                          {listing.location}
+1027-                        </span>
+1028-                      </div>
+1029-                      <button
+1030-                        className="mt-5 flex items-center gap-2 text-sm font-bold"
+1031:                        onClick={() => setViewSeller(listing.seller)}
+1032-                      >
+1033-                        <span className="grid size-8 place-items-center rounded-full bg-[#d8704b] text-xs">
+1034-                          {listing.seller.displayName.slice(0, 1)}
+1035-                        </span>
+1036-                        <span className="flex flex-col items-start gap-1">
+1037-                          <span>@{listing.seller.username}</span>
+1038-                          {listing.seller.verificationStatus === 'verified' && (
+1039-                            <StudentVerifiedBadge compact university={listing.seller.university} />
+1040-                          )}
+1041-                        </span>
+1042-                        <Icon name="chevron" className="size-4" />
+1043-                      </button>
+--
+1334-          <Icon name="home" className="size-[1.15rem]" />
+1335-          For you
+1336-        </button>
+1337-        <button
+1338-          className={`flex flex-col items-center gap-1 text-[9px] ${mode === 'market' ? 'text-[#efb856]' : ''}`}
+1339-          onClick={() => setMode('market')}
+1340-        >
+1341-          <Icon name="shop" className="size-[1.15rem]" />
+1342-          Shop
+1343-        </button>
+1344-        <button
+1345-          className="mx-auto -mt-8 grid size-14 place-items-center rounded-full border-4 border-[#f5f1e8] bg-[#d8704b] text-white"
+1346:          onClick={openSelling}
+1347:          aria-label="Sell an item"
+1348-        >
+1349-          <Icon name="plus" />
+1350-        </button>
+1351-        <button
+1352-          className="flex flex-col items-center gap-1 text-[9px]"
+1353-          onClick={() => requireAccount('inbox')}
+1354-        >
+1355-          <Icon name="inbox" className="size-[1.15rem]" />
+1356-          Inbox
+1357-        </button>
+1358-        <button
+1359-          className="flex flex-col items-center gap-1 text-[9px]"
+--
+1432-                          onClick={() => openReport(selected)}
+1433-                        >
+1434-                          <Icon name="flag" className="size-4" /> Report listing
+1435-                        </button>
+1436-                      </div>
+1437-                    )}
+1438-                  </div>
+1439-                </div>
+1440-              </div>
+1441-              <p className="mt-5 text-sm leading-7 text-[#52705e]">{selected.description}</p>
+1442-              <button
+1443-                className="mt-6 flex w-full items-center gap-3 border-y border-[#18392f]/10 py-4 text-left"
+1444:                onClick={() => setViewSeller(selected.seller)}
+1445-              >
+1446-                <span className="grid size-11 place-items-center rounded-full bg-[#efb856] text-sm font-extrabold">
+1447-                  {selected.seller.displayName[0]}
+1448-                </span>
+1449-                <div className="min-w-0 flex-1">
+1450-                  <p className="text-sm font-bold">{selected.seller.displayName}</p>
+1451-                  <p className="text-[10px] text-[#718078]">
+1452-                    @{selected.seller.username} · {selected.seller.location}
+1453-                  </p>
+1454-                  {selected.seller.verificationStatus === 'verified' && (
+1455-                    <span className="mt-2 inline-flex">
+1456-                      <StudentVerifiedBadge compact university={selected.seller.university} />
+--
+1567-                  </p>
+1568-                  <p className="mt-1 text-[10px] leading-5 text-[#718078]">
+1569-                    You can keep it saved for reference, but checkout and new offers are
+1570-                    unavailable.
+1571-                  </p>
+1572-                </div>
+1573-              )}
+1574-            </div>
+1575-          </div>
+1576-        </SideDrawer>
+1577-      )}
+1578-
+1579:      {viewSeller && (
+1580:        <SideDrawer title="Seller profile" onClose={() => setViewSeller(null)}>
+1581-          <div className="p-6">
+1582-            <div className="flex items-center gap-4">
+1583-              <span className="grid size-16 place-items-center rounded-full bg-[#efb856] font-serif text-2xl">
+1584:                {viewSeller.displayName[0]}
+1585-              </span>
+1586-              <div>
+1587:                <h2 className="font-serif text-3xl">{viewSeller.sellerName}</h2>
+1588:                <p className="mt-1 text-xs text-[#718078]">@{viewSeller.username}</p>
+1589:                {viewSeller.verificationStatus === 'verified' && (
+1590-                  <span className="mt-2 inline-flex">
+1591:                    <StudentVerifiedBadge university={viewSeller.university} />
+1592-                  </span>
+1593-                )}
+1594-              </div>
+1595-            </div>
+1596-            <div className="mt-6 grid grid-cols-2 gap-3">
+1597-              <div className="rounded-xl bg-[#f4efe5] p-4">
+1598-                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+1599-                  Experience
+1600-                </p>
+1601-                <p className="mt-2 text-xs font-bold capitalize">
+1602:                  {viewSeller.experience === 'legacy'
+1603-                    ? 'Established seller'
+1604:                    : viewSeller.experience.replace('-', ' ')}
+1605-                </p>
+1606-              </div>
+1607-              <div className="rounded-xl bg-[#f4efe5] p-4">
+1608-                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+1609:                  Selling history
+1610-                </p>
+1611-                <p className="mt-2 text-xs font-bold">
+1612:                  {viewSeller.yearsSelling
+1613:                    ? `${viewSeller.yearsSelling} years`
+1614-                    : 'Marketplace member'}
+1615-                </p>
+1616-              </div>
+1617-            </div>
+1618-            <div className="mt-5 border-y border-[#18392f]/10 py-4">
+1619-              <div className="flex items-center justify-between text-xs">
+1620-                <span className="text-[#718078]">Location</span>
+1621:                <strong>{viewSeller.location}</strong>
+1622-              </div>
+1623-              <div className="mt-3 flex items-center justify-between text-xs">
+1624-                <span className="text-[#718078]">Rating</span>
+1625-                <strong>
+1626:                  {viewSeller.rating ? `${viewSeller.rating.toFixed(1)} / 5` : 'New seller'}
+1627-                </strong>
+1628-              </div>
+1629-              <div className="mt-3 flex items-center justify-between text-xs">
+1630-                <span className="text-[#718078]">Reviews</span>
+1631:                <strong>{viewSeller.reviewCount} reviews</strong>
+1632-              </div>
+1633-              <div className="mt-3 flex items-center justify-between text-xs">
+1634-                <span className="text-[#718078]">Completed transactions</span>
+1635:                <strong>{viewSeller.completedTransactionCount}</strong>
+1636-              </div>
+1637-              <div className="mt-3 flex items-center justify-between text-xs">
+1638-                <span className="text-[#718078]">Student status</span>
+1639-                <strong>
+1640:                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Not verified'}
+1641-                </strong>
+1642-              </div>
+1643:              {viewSeller.verificationStatus === 'verified' && (
+1644-                <div className="mt-3 flex items-center justify-between text-xs">
+1645-                  <span className="text-[#718078]">University</span>
+1646:                  <strong>{viewSeller.university || 'University affiliation verified'}</strong>
+1647-                </div>
+1648-              )}
+1649-            </div>
+1650:            {viewSeller.categories.length > 0 && (
+1651-              <div className="mt-5">
+1652-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+1653-                  Approved categories
+1654-                </p>
+1655-                <div className="mt-2 flex flex-wrap gap-2">
+1656:                  {viewSeller.categories.map((category) => (
+1657-                    <span
+1658-                      className="rounded-full bg-[#f4efe5] px-3 py-1.5 text-[10px] font-bold"
+1659-                      key={category}
+1660-                    >
+1661-                      {categoryLabels[category] ?? category}
+1662-                    </span>
+1663-                  ))}
+1664-                </div>
+1665-              </div>
+1666-            )}
+1667:            {viewSeller.sellingStory && viewSeller.username.toLowerCase() !== 'mayastone' && (
+1668-              <div className="mt-5">
+1669-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+1670-                  About this seller
+1671-                </p>
+1672:                <p className="mt-2 text-xs leading-6 text-[#52705e]">{viewSeller.sellingStory}</p>
+1673-              </div>
+1674-            )}
+1675-            <p className="mt-5 rounded-xl bg-emerald-50 p-3 text-[10px] leading-5 text-emerald-800">
+1676-              Student verification, ratings, reviews, and transaction history provide additional
+1677-              context, but they do not guarantee that an account is trustworthy. Private proof
+1678-              documents are never shown publicly.
+1679-            </p>
+1680-            <button
+1681-              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#18392f] text-xs font-bold text-white"
+1682-              onClick={() => {
+1683-                setActiveChat({
+1684:                  id: `seller-${viewSeller.id}`,
+1685:                  participant: viewSeller.displayName,
+1686:                  listingTitle: 'Seller profile conversation',
+1687-                  lastMessageAt: new Date().toISOString(),
+1688-                })
+1689-                setChatReturnTo('seller')
+1690-                setPanel('chat')
+1691-              }}
+1692-            >
+1693-              <Icon name="message" className="size-4" /> Chat with seller
+1694-            </button>
+1695-            <form
+1696-              className="mt-2"
+1697-              onSubmit={(event) => {
+1698-                event.preventDefault()
+1699-                if (!requireAccount()) return
+1700-                const data = new FormData(event.currentTarget)
+1701-                startTransition(async () => {
+1702-                  const result = await blockUserAction(data)
+1703-                  finish(result)
+1704:                  if (result.ok) setViewSeller(null)
+1705-                })
+1706-              }}
+1707-            >
+1708:              <input type="hidden" name="blockedUserId" value={viewSeller.id} />
+1709-              <button
+1710-                className="min-h-11 w-full rounded-xl border border-red-200 text-xs font-bold text-red-700"
+1711-                disabled={isPending}
+1712-              >
+1713-                Block this user
+1714-              </button>
+1715-            </form>
+1716-          </div>
+1717-        </SideDrawer>
+1718-      )}
+1719-
+1720-      {shareItem && (
+--
+1963-        </Sheet>
+1964-      )}
+1965-
+1966-      {panel === 'seller' && currentUser && (
+1967-        <Sheet title="Register seller identity" onClose={() => setPanel(null)} wide>
+1968-          {sellerJustApproved ? (
+1969-            <div className="grid min-h-[34rem] place-items-center bg-[#18392f] p-7 text-center text-white sm:p-12">
+1970-              <div className="max-w-xl">
+1971-                <span className="mx-auto grid size-16 place-items-center rounded-full bg-[#efb856] text-[#18392f]">
+1972-                  <Icon name="spark" className="size-7" />
+1973-                </span>
+1974-                <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#efb856]">
+1975:                  Seller identity approved
+1976-                </p>
+1977-                <h2 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">
+1978-                  Congratulations, you are allowed to start selling items on NextHand.
+1979-                </h2>
+1980-                <p className="mx-auto mt-5 max-w-md text-sm leading-7 text-white/65">
+1981:                  Your prototype seller profile is active. Close this message, then click Sell again
+1982-                  whenever you are ready to create and publish your first marketplace listing.
+1983-                </p>
+1984-                <button
+1985-                  className="mt-8 min-h-12 rounded-xl bg-[#d8704b] px-8 text-sm font-bold text-white"
+1986-                  onClick={() => setPanel(null)}
+1987-                >
+1988-                  Got it
+1989-                </button>
+1990-              </div>
+1991-            </div>
+1992-          ) : (
+1993-            <div className="grid md:grid-cols-[0.75fr_1.25fr]">
+1994-              <div className="bg-[#18392f] p-7 text-white sm:p-10">
+1995-                <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
+1996-                  Buyer → seller
+1997-                </span>
+1998-                <h2 className="mt-6 font-serif text-4xl leading-none">
+1999:                  Selling requires a trusted identity.
+2000-                </h2>
+2001-                <p className="mt-4 text-sm leading-7 text-white/65">
+2002-                  Normal accounts can browse, save, chat, and buy. Before listing products, provide
+2003-                  your selling experience and proof that you own or have sold similar items.
+2004-                </p>
+2005-                <div className="mt-7 grid gap-3 text-xs text-white/75">
+2006-                  <p>1. Tell us about your selling experience</p>
+2007-                  <p>2. Select the categories you understand</p>
+2008-                  <p>3. Describe or upload seller proof</p>
+2009-                  <p>4. Accept marketplace selling policies</p>
+2010-                </div>
+2011-                <p className="mt-7 rounded-xl border border-white/15 p-3 text-[10px] leading-5 text-white/55">
+2012-                  Prototype review is completed instantly. A production version would use manual or
+2013-                  supported identity verification.
+2014-                </p>
+2015-              </div>
+2016-              <form
+2017-                className="grid gap-4 p-6 sm:p-9"
+2018-                onSubmit={(event) => {
+2019-                  event.preventDefault()
+2020-                  const data = new FormData(event.currentTarget)
+2021-                  startTransition(async () => {
+2022:                    const result = await submitSellerIdentityAction(data)
+2023-                    finish(result)
+2024:                    if (result.ok && result.sellerApproved) {
+2025:                      setSellerApproved(true)
+2026:                      setSellerJustApproved(true)
+2027-                    }
+2028-                  })
+2029-                }}
+2030-              >
+2031-                <label className="grid gap-1.5 text-xs font-bold">
+2032:                  Seller or shop name
+2033-                  <input
+2034-                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+2035-                    name="sellerName"
+2036-                    defaultValue={currentUser.displayName}
+2037-                    required
+2038-                  />
+2039-                </label>
+2040-                <div className="grid grid-cols-2 gap-3">
+2041-                  <label className="grid gap-1.5 text-xs font-bold">
+2042:                    Selling experience
+2043-                    <select
+2044-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+2045-                      name="experience"
+2046-                    >
+2047-                      <option value="first-time">First-time seller</option>
+2048-                      <option value="occasional">Occasional seller</option>
+2049-                      <option value="experienced">Experienced seller</option>
+2050-                      <option value="business">Small business</option>
+2051-                    </select>
+2052-                  </label>
+2053-                  <label className="grid gap-1.5 text-xs font-bold">
+2054-                    Years selling
+2055-                    <input
+2056-                      className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+2057:                      name="yearsSelling"
+2058-                      type="number"
+2059-                      min="0"
+2060-                      defaultValue="0"
+2061-                    />
+2062-                  </label>
+2063-                </div>
+2064-                <fieldset>
+2065-                  <legend className="text-xs font-bold">Categories you plan to sell</legend>
+2066-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+2067-                    {Object.entries(categoryLabels)
+2068-                      .filter(([value]) => value !== 'all')
+2069-                      .map(([value, label]) => (
+--
+2127-                  className="min-h-12 rounded-xl bg-[#d8704b] text-sm font-bold text-white disabled:opacity-60"
+2128-                >
+2129-                  {isPending ? 'Reviewing…' : 'Submit seller identity'}
+2130-                </button>
+2131-              </form>
+2132-            </div>
+2133-          )}
+2134-        </Sheet>
+2135-      )}
+2136-
+2137-      {panel === 'sell' && (
+2138-        <Sheet
+2139:          title={editing ? 'Edit listing' : 'Create listing'}
+2140-          onClose={() => {
+2141-            setPanel(null)
+2142-            setEditing(null)
+2143-          }}
+2144-          wide
+2145-        >
+2146-          <div className="grid md:grid-cols-[0.72fr_1.28fr]">
+2147-            <div className="bg-[#18392f] p-7 text-white sm:p-10">
+2148-              <span className="grid size-12 place-items-center rounded-xl bg-[#efb856] text-[#18392f]">
+2149-                <Ic
+
+[truncated: omitted lines 544-677 (7281 bytes, bytes 25566-32846)]
+
+)/page.tsx-189-        user,
+src/app/(frontend)/page.tsx-190-        depth: 2,
+src/app/(frontend)/page.tsx-191-        limit: 30,
+src/app/(frontend)/page.tsx-192-        sort: '-lastMessageAt',
+src/app/(frontend)/page.tsx-193-      }),
+src/app/(frontend)/page.tsx-194-      payload.find({
+src/app/(frontend)/page.tsx:195:        collection: 'seller-profiles',
+src/app/(frontend)/page.tsx-196-        overrideAccess: false,
+src/app/(frontend)/page.tsx-197-        user,
+src/app/(frontend)/page.tsx-198-        depth: 0,
+src/app/(frontend)/page.tsx-199-        limit: 1,
+src/app/(frontend)/page.tsx-200-        where: {
+src/app/(frontend)/page.tsx-201-          and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+src/app/(frontend)/page.tsx-202-        },
+src/app/(frontend)/page.tsx-203-      }),
+src/app/(frontend)/page.tsx-204-    ])
+src/app/(frontend)/page.tsx:205:    sellerApproved = sellerResult.docs.length > 0
+src/app/(frontend)/page.tsx-206-
+src/app/(frontend)/page.tsx-207-    favoriteIds = favoriteResult.docs.map((favorite) => relationID(favorite.listing))
+src/app/(frontend)/page.tsx-208-    notifications = notificationResult.docs.map((notification) => ({
+src/app/(frontend)/page.tsx-209-      id: String(notification.id),
+src/app/(frontend)/page.tsx-210-      title: notification.title,
+src/app/(frontend)/page.tsx-211-      body: notification.body,
+src/app/(frontend)/page.tsx-212-      type: notification.type,
+src/app/(frontend)/page.tsx-213-      read: Boolean(notification.readAt),
+src/app/(frontend)/page.tsx-214-      createdAt: notification.createdAt,
+src/app/(frontend)/page.tsx-215-    }))
+src/app/(frontend)/page.tsx-216-    transactions = transactionResult.docs.map((transaction) => ({
+src/app/(frontend)/page.tsx-217-      id: String(transaction.id),
+--
+src/app/(frontend)/page.tsx-258-        location: displayLocation(user.location),
+src/app/(frontend)/page.tsx-259-        bio: user.bio ?? '',
+src/app/(frontend)/page.tsx-260-        verificationStatus: user.verificationStatus ?? 'unverified',
+src/app/(frontend)/page.tsx-261-        university: user.university ?? '',
+src/app/(frontend)/page.tsx-262-        rating: user.rating ?? 0,
+src/app/(frontend)/page.tsx-263-        reviewCount: user.reviewCount ?? 0,
+src/app/(frontend)/page.tsx-264-        completedTransactionCount: user.completedTransactionCount ?? 0,
+src/app/(frontend)/page.tsx-265-        paymentMethods: user.paymentMethods ?? ['card', 'cash'],
+src/app/(frontend)/page.tsx-266-      }
+src/app/(frontend)/page.tsx-267-    : null
+src/app/(frontend)/page.tsx-268-
+src/app/(frontend)/page.tsx-269-  return (
+src/app/(frontend)/page.tsx:270:    <MarketplaceApp
+src/app/(frontend)/page.tsx-271-      conversations={conversations}
+src/app/(frontend)/page.tsx-272-      currentUser={currentUser}
+src/app/(frontend)/page.tsx-273-      favoriteIds={favoriteIds}
+src/app/(frontend)/page.tsx-274-      listings={listings}
+src/app/(frontend)/page.tsx-275-      notifications={notifications}
+src/app/(frontend)/page.tsx:276:      sellerApproved={sellerApproved}
+src/app/(frontend)/page.tsx-277-      transactions={transactions}
+src/app/(frontend)/page.tsx-278-    />
+src/app/(frontend)/page.tsx-279-  )
+src/app/(frontend)/page.tsx-280-}
+--
+src/app/(frontend)/MarketplaceApp.tsx-404-  return (
+src/app/(frontend)/MarketplaceApp.tsx-405-    <span
+src/app/(frontend)/MarketplaceApp.tsx-406-      className={`inline-flex items-center gap-1.5 rounded-full bg-emerald-100 font-extrabold text-emerald-800 ${
+src/app/(frontend)/MarketplaceApp.tsx-407-        compact ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[9px]'
+src/app/(frontend)/MarketplaceApp.tsx-408-      }`}
+src/app/(frontend)/MarketplaceApp.tsx-409-    >
+src/app/(frontend)/MarketplaceApp.tsx-410-      <Icon name="spark" className={compact ? 'size-3' : 'size-3.5'} />
+src/app/(frontend)/MarketplaceApp.tsx-411-      Student verified{university ? ` · ${university}` : ''}
+src/app/(frontend)/MarketplaceApp.tsx-412-    </span>
+src/app/(frontend)/MarketplaceApp.tsx-413-  )
+src/app/(frontend)/MarketplaceApp.tsx-414-}
+src/app/(frontend)/MarketplaceApp.tsx-415-
+src/app/(frontend)/MarketplaceApp.tsx:416:export default function MarketplaceApp({
+src/app/(frontend)/MarketplaceApp.tsx-417-  listings,
+src/app/(frontend)/MarketplaceApp.tsx-418-  currentUser: initialUser,
+src/app/(frontend)/MarketplaceApp.tsx-419-  favoriteIds,
+src/app/(frontend)/MarketplaceApp.tsx-420-  notifications,
+src/app/(frontend)/MarketplaceApp.tsx:421:  sellerApproved: initialSellerApproved,
+src/app/(frontend)/MarketplaceApp.tsx-422-  transactions,
+src/app/(frontend)/MarketplaceApp.tsx-423-  conversations,
+src/app/(frontend)/MarketplaceApp.tsx-424-}: {
+src/app/(frontend)/MarketplaceApp.tsx-425-  listings: ListingCard[]
+src/app/(frontend)/MarketplaceApp.tsx-426-  currentUser: AppUser | null
+src/app/(frontend)/MarketplaceApp.tsx-427-  favoriteIds: string[]
+src/app/(frontend)/MarketplaceApp.tsx-428-  notifications: NotificationSummary[]
+src/app/(frontend)/MarketplaceApp.tsx:429:  sellerApproved: boolean
+src/app/(frontend)/MarketplaceApp.tsx-430-  transactions: TransactionSummary[]
+src/app/(frontend)/MarketplaceApp.tsx-431-  conversations: ConversationSummary[]
+src/app/(frontend)/MarketplaceApp.tsx-432-}) {
+src/app/(frontend)/MarketplaceApp.tsx-433-  const router = useRouter()
+src/app/(frontend)/MarketplaceApp.tsx-434-  const [isPending, startTransition] = useTransition()
+src/app/(frontend)/MarketplaceApp.tsx-435-  const [currentUser, setCurrentUser] = useState(initialUser)
+src/app/(frontend)/MarketplaceApp.tsx:436:  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+src/app/(frontend)/MarketplaceApp.tsx-437-  const [sellerJustApproved, setSellerJustApproved] = useState(false)
+src/app/(frontend)/MarketplaceApp.tsx-438-  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
+src/app/(frontend)/MarketplaceApp.tsx-439-  const demoSessionAttempted = useRef(false)
+src/app/(frontend)/MarketplaceApp.tsx-440-  const [mode, setMode] = useState<'feed' | 'market'>('feed')
+src/app/(frontend)/MarketplaceApp.tsx-441-  const [query, setQuery] = useState('')
+src/app/(frontend)/MarketplaceApp.tsx-442-  const [imageSearchName, setImageSearchName] = useState('')
+src/app/(frontend)/MarketplaceApp.tsx-443-  const [category, setCategory] = useState('all')
+src/app/(frontend)/MarketplaceApp.tsx-444-  const [condition, setCondition] = useState('all')
+src/app/(frontend)/MarketplaceApp.tsx-445-  const [maxPrice, setMaxPrice] = useState(500)
+src/app/(frontend)/MarketplaceApp.tsx-446-  const [saved, setSaved] = useState(new Set(favoriteIds))
+src/app/(frontend)/MarketplaceApp.tsx-447-  const [selected, setSelected] = useState<ListingCard | null>(null)
+src/app/(frontend)/MarketplaceApp.tsx-448-  const [panel, setPanel] = useState<
+--
+src/app/(frontend)/MarketplaceApp.tsx-619-          setPanel('auth')
+src/app/(frontend)/MarketplaceApp.tsx-620-          setAuthResult(result)
+src/app/(frontend)/MarketplaceApp.tsx-621-        }
+src/app/(frontend)/MarketplaceApp.tsx-622-      })
+src/app/(frontend)/MarketplaceApp.tsx-623-      return false
+src/app/(frontend)/MarketplaceApp.tsx-624-    }
+src/app/(frontend)/MarketplaceApp.tsx-625-    if (nextPanel) setPanel(nextPanel)
+src/app/(frontend)/MarketplaceApp.tsx-626-    onReady?.()
+src/app/(frontend)/MarketplaceApp.tsx-627-    return true
+src/app/(frontend)/MarketplaceApp.tsx-628-  }
+src/app/(frontend)/MarketplaceApp.tsx-629-
+src/app/(frontend)/MarketplaceApp.tsx-630-  function openSelling() {
+src/app/(frontend)/MarketplaceApp.tsx:631:    if (sellerApproved) {
+src/app/(frontend)/MarketplaceApp.tsx-632-      requireAccount('sell')
+src/app/(frontend)/MarketplaceApp.tsx-633-      return
+src/app/(frontend)/MarketplaceApp.tsx-634-    }
+src/app/(frontend)/MarketplaceApp.tsx-635-    requireAccount('seller', () => setSellerJustApproved(false))
+src/app/(frontend)/MarketplaceApp.tsx-636-  }
+src/app/(frontend)/MarketplaceApp.tsx-637-
+src/app/(frontend)/MarketplaceApp.tsx-638-  function runPrototypeImageSearch(files: FileList | null) {
+src/app/(frontend)/MarketplaceApp.tsx-639-    const file = files?.[0]
+src/app/(frontend)/MarketplaceApp.tsx-640-    if (!file) return
+src/app/(frontend)/MarketplaceApp.tsx-641-    const filename = file.name.toLowerCase()
+src/app/(frontend)/MarketplaceApp.tsx-642-    const inferredCategory = filename.match(/camera|phone|laptop|computer|headphone|mouse/)
+src/app/(frontend)/MarketplaceApp.tsx-643-      ? 'tech'
+--
+src/app/(frontend)/MarketplaceApp.tsx-2012-                  Prototype review is completed instantly. A production version would use manual or
+src/app/(frontend)/MarketplaceApp.tsx-2013-                  supported identity verification.
+src/app/(frontend)/MarketplaceApp.tsx-2014-                </p>
+src/app/(frontend)/MarketplaceApp.tsx-2015-              </div>
+src/app/(frontend)/MarketplaceApp.tsx-2016-              <form
+src/app/(frontend)/MarketplaceApp.tsx-2017-                className="grid gap-4 p-6 sm:p-9"
+src/app/(frontend)/MarketplaceApp.tsx-2018-                onSubmit={(event) => {
+src/app/(frontend)/MarketplaceApp.tsx-2019-                  event.preventDefault()
+src/app/(frontend)/MarketplaceApp.tsx-2020-                  const data = new FormData(event.currentTarget)
+src/app/(frontend)/MarketplaceApp.tsx-2021-                  startTransition(async () => {
+src/app/(frontend)/MarketplaceApp.tsx-2022-                    const result = await submitSellerIdentityAction(data)
+src/app/(frontend)/MarketplaceApp.tsx-2023-                    finish(result)
+src/app/(frontend)/MarketplaceApp.tsx:2024:                    if (result.ok && result.sellerApproved) {
+src/app/(frontend)/MarketplaceApp.tsx-2025-                      setSellerApproved(true)
+src/app/(frontend)/MarketplaceApp.tsx-2026-                      setSellerJustApproved(true)
+src/app/(frontend)/MarketplaceApp.tsx-2027-                    }
+src/app/(frontend)/MarketplaceApp.tsx-2028-                  })
+src/app/(frontend)/MarketplaceApp.tsx-2029-                }}
+src/app/(frontend)/MarketplaceApp.tsx-2030-              >
+src/app/(frontend)/MarketplaceApp.tsx-2031-                <label className="grid gap-1.5 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp.tsx-2032-                  Seller or shop name
+src/app/(frontend)/MarketplaceApp.tsx-2033-                  <input
+src/app/(frontend)/MarketplaceApp.tsx-2034-                    className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+src/app/(frontend)/MarketplaceApp.tsx-2035-                    name="sellerName"
+src/app/(frontend)/MarketplaceApp.tsx-2036-                    defaultValue={currentUser.displayName}
+--
+src/app/(frontend)/MarketplaceApp2.tsx-287-    </div>
+src/app/(frontend)/MarketplaceApp2.tsx-288-  )
+src/app/(frontend)/MarketplaceApp2.tsx-289-}
+src/app/(frontend)/MarketplaceApp2.tsx-290-
+src/app/(frontend)/MarketplaceApp2.tsx-291-function EmptyImage({ title }: { title: string }) {
+src/app/(frontend)/MarketplaceApp2.tsx-292-  return (
+src/app/(frontend)/MarketplaceApp2.tsx-293-    <div className="grid h-full w-full place-items-center bg-[#e9e1d5] text-sm font-semibold text-[#52705e]">
+src/app/(frontend)/MarketplaceApp2.tsx-294-      {title}
+src/app/(frontend)/MarketplaceApp2.tsx-295-    </div>
+src/app/(frontend)/MarketplaceApp2.tsx-296-  )
+src/app/(frontend)/MarketplaceApp2.tsx-297-}
+src/app/(frontend)/MarketplaceApp2.tsx-298-
+src/app/(frontend)/MarketplaceApp2.tsx:299:export default function MarketplaceApp({
+src/app/(frontend)/MarketplaceApp2.tsx-300-  listings,
+src/app/(frontend)/MarketplaceApp2.tsx-301-  currentUser: initialUser,
+src/app/(frontend)/MarketplaceApp2.tsx-302-  favoriteIds,
+src/app/(frontend)/MarketplaceApp2.tsx-303-  notifications,
+src/app/(frontend)/MarketplaceApp2.tsx:304:  sellerApproved: initialSellerApproved,
+src/app/(frontend)/MarketplaceApp2.tsx-305-  transactions,
+src/app/(frontend)/MarketplaceApp2.tsx-306-  conversations,
+src/app/(frontend)/MarketplaceApp2.tsx-307-}: {
+src/app/(frontend)/MarketplaceApp2.tsx-308-  listings: ListingCard[]
+src/app/(frontend)/MarketplaceApp2.tsx-309-  currentUser: AppUser | null
+src/app/(frontend)/MarketplaceApp2.tsx-310-  favoriteIds: string[]
+src/app/(frontend)/MarketplaceApp2.tsx-311-  notifications: NotificationSummary[]
+src/app/(frontend)/MarketplaceApp2.tsx:312:  sellerApproved: boolean
+src/app/(frontend)/MarketplaceApp2.tsx-313-  transactions: TransactionSummary[]
+src/app/(frontend)/MarketplaceApp2.tsx-314-  conversations: ConversationSummary[]
+src/app/(frontend)/MarketplaceApp2.tsx-315-}) {
+src/app/(frontend)/MarketplaceApp2.tsx-316-  const router = useRouter()
+src/app/(frontend)/MarketplaceApp2.tsx-317-  const [isPending, startTransition] = useTransition()
+src/app/(frontend)/MarketplaceApp2.tsx-318-  const [currentUser, setCurrentUser] = useState(initialUser)
+src/app/(frontend)/MarketplaceApp2.tsx:319:  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+src/app/(frontend)/MarketplaceApp2.tsx-320-  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false)
+src/app/(frontend)/MarketplaceApp2.tsx-321-  const demoSessionAttempted = useRef(false)
+src/app/(frontend)/MarketplaceApp2.tsx-322-  const [mode, setMode] = useState<'feed' | 'market'>('feed')
+src/app/(frontend)/MarketplaceApp2.tsx-323-  const [query, setQuery] = useState('')
+src/app/(frontend)/MarketplaceApp2.tsx-324-  const [category, setCategory] = useState('all')
+src/app/(frontend)/MarketplaceApp2.tsx-325-  const [condition, setCondition] = useState('all')
+src/app/(frontend)/MarketplaceApp2.tsx-326-  const [maxPrice, setMaxPrice] = useState(500)
+src/app/(frontend)/MarketplaceApp2.tsx-327-  const [saved, setSaved] = useState(new Set(favoriteIds))
+src/app/(frontend)/MarketplaceApp2.tsx-328-  const [selected, setSelected] = useState<ListingCard | null>(null)
+src/app/(frontend)/MarketplaceApp2.tsx-329-  const [panel, setPanel] = useState<
+src/app/(frontend)/MarketplaceApp2.tsx-330-    | 'auth'
+src/app/(frontend)/MarketplaceApp2.tsx-331-    | 'sell'
+--
+src/app/(frontend)/MarketplaceApp2.tsx-464-          setPanel('auth')
+src/app/(frontend)/MarketplaceApp2.tsx-465-          setAuthResult(result)
+src/app/(frontend)/MarketplaceApp2.tsx-466-        }
+src/app/(frontend)/MarketplaceApp2.tsx-467-      })
+src/app/(frontend)/MarketplaceApp2.tsx-468-      return false
+src/app/(frontend)/MarketplaceApp2.tsx-469-    }
+src/app/(frontend)/MarketplaceApp2.tsx-470-    if (nextPanel) setPanel(nextPanel)
+src/app/(frontend)/MarketplaceApp2.tsx-471-    onReady?.()
+src/app/(frontend)/MarketplaceApp2.tsx-472-    return true
+src/app/(frontend)/MarketplaceApp2.tsx-473-  }
+src/app/(frontend)/MarketplaceApp2.tsx-474-
+src/app/(frontend)/MarketplaceApp2.tsx-475-  function openSelling() {
+src/app/(frontend)/MarketplaceApp2.tsx:476:    requireAccount(sellerApproved ? 'sell' : 'seller')
+src/app/(frontend)/MarketplaceApp2.tsx-477-  }
+src/app/(frontend)/MarketplaceApp2.tsx-478-
+src/app/(frontend)/MarketplaceApp2.tsx-479-  function toggleSaved(listing: ListingCard) {
+src/app/(frontend)/MarketplaceApp2.tsx-480-    if (!requireAccount()) return
+src/app/(frontend)/MarketplaceApp2.tsx-481-    setSaved((current) => {
+src/app/(frontend)/MarketplaceApp2.tsx-482-      const next = new Set(current)
+src/app/(frontend)/MarketplaceApp2.tsx-483-      if (next.has(listing.id)) next.delete(listing.id)
+src/app/(frontend)/MarketplaceApp2.tsx-484-      else next.add(listing.id)
+src/app/(frontend)/MarketplaceApp2.tsx-485-      return next
+src/app/(frontend)/MarketplaceApp2.tsx-486-    })
+src/app/(frontend)/MarketplaceApp2.tsx-487-    runAction(() => toggleFavoriteAction(listing.id))
+src/app/(frontend)/MarketplaceApp2.tsx-488-  }
+--
+src/app/(frontend)/MarketplaceApp2.tsx-1604-                Prototype review is completed instantly. A production version would use manual or
+src/app/(frontend)/MarketplaceApp2.tsx-1605-                supported identity verification.
+src/app/(frontend)/MarketplaceApp2.tsx-1606-              </p>
+src/app/(frontend)/MarketplaceApp2.tsx-1607-            </div>
+src/app/(frontend)/MarketplaceApp2.tsx-1608-            <form
+src/app/(frontend)/MarketplaceApp2.tsx-1609-              className="grid gap-4 p-6 sm:p-9"
+src/app/(frontend)/MarketplaceApp2.tsx-1610-              onSubmit={(event) => {
+src/app/(frontend)/MarketplaceApp2.tsx-1611-                event.preventDefault()
+src/app/(frontend)/MarketplaceApp2.tsx-1612-                const data = new FormData(event.currentTarget)
+src/app/(frontend)/MarketplaceApp2.tsx-1613-                startTransition(async () => {
+src/app/(frontend)/MarketplaceApp2.tsx-1614-                  const result = await submitSellerIdentityAction(data)
+src/app/(frontend)/MarketplaceApp2.tsx-1615-                  finish(result)
+src/app/(frontend)/MarketplaceApp2.tsx:1616:                  if (result.ok && result.sellerApproved) {
+src/app/(frontend)/MarketplaceApp2.tsx-1617-                    setSellerApproved(true)
+src/app/(frontend)/MarketplaceApp2.tsx-1618-                    setPanel('sell')
+src/app/(frontend)/MarketplaceApp2.tsx-1619-                  }
+src/app/(frontend)/MarketplaceApp2.tsx-1620-                })
+src/app/(frontend)/MarketplaceApp2.tsx-1621-              }}
+src/app/(frontend)/MarketplaceApp2.tsx-1622-            >
+src/app/(frontend)/MarketplaceApp2.tsx-1623-              <label className="grid gap-1.5 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp2.tsx-1624-                Seller or shop name
+src/app/(frontend)/MarketplaceApp2.tsx-1625-                <input
+src/app/(frontend)/MarketplaceApp2.tsx-1626-                  className="h-11 rounded-xl border border-[#18392f]/12 px-3 text-sm"
+src/app/(frontend)/MarketplaceApp2.tsx-1627-                  name="sellerName"
+src/app/(frontend)/MarketplaceApp2.tsx-1628-                  defaultValue={currentUser.displayName}
+--
+src/app/(frontend)/page.tsx-1-import config from '@payload-config'
+src/app/(frontend)/page.tsx-2-import { getPayload } from 'payload'
+src/app/(frontend)/page.tsx-3-import { appAuth } from '@/lib/app-auth'
+src/app/(frontend)/page.tsx:4:import MarketplaceApp, {
+src/app/(frontend)/page.tsx-5-  type AppUser,
+src/app/(frontend)/page.tsx-6-  type ConversationSummary,
+src/app/(frontend)/page.tsx-7-  type ListingCard,
+src/app/(frontend)/page.tsx-8-  type NotificationSummary,
+src/app/(frontend)/page.tsx-9-  type TransactionSummary,
+src/app/(frontend)/page.tsx:10:} from './MarketplaceApp'
+src/app/(frontend)/page.tsx-11-
+src/app/(frontend)/page.tsx-12-function relationID(value: unknown) {
+src/app/(frontend)/page.tsx-13-  if (typeof value === 'string' || typeof value === 'number') return String(value)
+src/app/(frontend)/page.tsx-14-  if (value && typeof value === 'object' && 'id' in value) return String(value.id)
+src/app/(frontend)/page.tsx-15-  return ''
+src/app/(frontend)/page.tsx-16-}
+src/app/(frontend)/page.tsx-17-
+src/app/(frontend)/page.tsx-18-function displayLocation(value: unknown) {
+src/app/(frontend)/page.tsx-19-  const location = String(value ?? '').trim()
+src/app/(frontend)/page.tsx-20-  const legacyCityMap: Array<[string, string]> = [
+src/app/(frontend)/page.tsx-21-    ['astoria', 'Ipoh, Perak'],
+src/app/(frontend)/page.tsx-22-    ['brooklyn', 'Kuala Lumpur'],
+--
+src/app/(frontend)/page.tsx-120-    user = demoUsers.docs[0] ?? null
+src/app/(frontend)/page.tsx-121-  }
+src/app/(frontend)/page.tsx-122-  const [listingResult, publicSellerResult] = await Promise.all([
+src/app/(frontend)/page.tsx-123-    payload.find({
+src/app/(frontend)/page.tsx-124-      collection: 'listings',
+src/app/(frontend)/page.tsx-125-      overrideAccess: false,
+src/app/(frontend)/page.tsx-126-      user: user ?? undefined,
+src/app/(frontend)/page.tsx-127-      depth: 2,
+src/app/(frontend)/page.tsx-128-      limit: 100,
+src/app/(frontend)/page.tsx-129-      sort: '-createdAt',
+src/app/(frontend)/page.tsx-130-    }),
+src/app/(frontend)/page.tsx-131-    payload.find({
+src/app/(frontend)/page.tsx:132:      collection: 'seller-profiles',
+src/app/(frontend)/page.tsx-133-      overrideAccess: false,
+src/app/(frontend)/page.tsx-134-      depth: 0,
+src/app/(frontend)/page.tsx-135-      limit: 100,
+src/app/(frontend)/page.tsx-136-      where: { status: { equals: 'approved' } },
+src/app/(frontend)/page.tsx-137-    }),
+src/app/(frontend)/page.tsx-138-  ])
+src/app/(frontend)/page.tsx-139-  const sellerProfiles = new Map(
+src/app/(frontend)/page.tsx-140-    publicSellerResult.docs.map((profile) => [
+src/app/(frontend)/page.tsx-141-      relationID(profile.user),
+src/app/(frontend)/page.tsx-142-      profile as unknown as Record<string, unknown>,
+src/app/(frontend)/page.tsx-143-    ]),
+src/app/(frontend)/page.tsx-144-  )
+src/app/(frontend)/page.tsx-145-  const listings = listingResult.docs.map((doc) =>
+src/app/(frontend)/page.tsx-146-    toListingCard(doc as unknown as Record<string, unknown>, sellerProfiles),
+src/app/(frontend)/page.tsx-147-  )
+src/app/(frontend)/page.tsx-148-
+src/app/(frontend)/page.tsx-149-  let favoriteIds: string[] = []
+src/app/(frontend)/page.tsx-150-  let notifications: NotificationSummary[] = []
+src/app/(frontend)/page.tsx-151-  let transactions: TransactionSummary[] = []
+src/app/(frontend)/page.tsx-152-  let conversations: ConversationSummary[] = []
+src/app/(frontend)/page.tsx:153:  let sellerApproved = false
+src/app/(frontend)/page.tsx-154-
+src/app/(frontend)/page.tsx-155-  if (user) {
+src/app/(frontend)/page.tsx-156-    const [
+src/app/(frontend)/page.tsx-157-      favoriteResult,
+src/app/(frontend)/page.tsx-158-      notificationResult,
+src/app/(frontend)/page.tsx-159-      transactionResult,
+src/app/(frontend)/page.tsx-160-      conversationResult,
+src/app/(frontend)/page.tsx-161-      sellerResult,
+src/app/(frontend)/page.tsx-162-    ] = await Promise.all([
+src/app/(frontend)/page.tsx-163-      payload.find({
+src/app/(frontend)/page.tsx-164-        collection: 'favorites',
+src/app/(frontend)/page.tsx-165-        overrideAccess: false,
+--
+src/app/(frontend)/page.tsx-183-        limit: 50,
+src/app/(frontend)/page.tsx-184-        sort: '-createdAt',
+src/app/(frontend)/page.tsx-185-      }),
+src/app/(frontend)/page.tsx-186-      payload.find({
+src/app/(frontend)/page.tsx-187-        collection: 'conversations',
+src/app/(frontend)/page.tsx-188-        overrideAccess: false,
+src/app/(frontend)/page.tsx-189-        user,
+src/app/(frontend)/page.tsx-190-        depth: 2,
+src/app/(frontend)/page.tsx-191-        limit: 30,
+src/app/(frontend)/page.tsx-192-        sort: '-lastMessageAt',
+src/app/(frontend)/page.tsx-193-      }),
+src/app/(frontend)/page.tsx-194-      payload.find({
+src/app/(frontend)/page.tsx:195:        collection: 'seller-profiles',
+src/app/(frontend)/page.tsx-196-        overrideAccess: false,
+src/app/(frontend)/page.tsx-197-        user,
+src/app/(frontend)/page.tsx-198-        depth: 0,
+src/app/(frontend)/page.tsx-199-        limit: 1,
+src/app/(frontend)/page.tsx-200-        where: {
+src/app/(frontend)/page.tsx-201-          and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+src/app/(frontend)/page.tsx-202-        },
+src/app/(frontend)/page.tsx-203-      }),
+src/app/(frontend)/page.tsx-204-    ])
+src/app/(frontend)/page.tsx:205:    sellerApproved = sellerResult.docs.length > 0
+src/app/(frontend)/page.tsx-206-
+src/app/(frontend)/page.tsx-207-    favoriteIds = favoriteResult.docs.map((favorite) => relationID(favorite.listing))
+src/app/(frontend)/page.tsx-208-    notifications = notificationResult.docs.map((notification) => ({
+src/app/(frontend)/page.tsx-209-      id: String(notification.id),
+src/app/(frontend)/page.tsx-210-      title: notification.title,
+src/app/(frontend)/page.tsx-211-      body: notification.body,
+src/app/(frontend)/page.tsx-212-      type: notification.type,
+src/app/(frontend)/page.tsx-213-      read: Boolean(notification.readAt),
+src/app/(frontend)/page.tsx-214-      createdAt: notification.createdAt,
+src/app/(frontend)/page.tsx-215-    }))
+src/app/(frontend)/page.tsx-216-    transactions = transactionResult.docs.map((transaction) => ({
+src/app/(frontend)/page.tsx-217-      id: String(transaction.id),
+--
+src/app/(frontend)/page.tsx-258-        location: displayLocation(user.location),
+src/app/(frontend)/page.tsx-259-        bio: user.bio ?? '',
+src/app/(frontend)/page.tsx-260-        verificationStatus: user.verificationStatus ?? 'unverified',
+src/app/(frontend)/page.tsx-261-        university: user.university ?? '',
+src/app/(frontend)/page.tsx-262-        rating: user.rating ?? 0,
+src/app/(frontend)/page.tsx-263-        reviewCount: user.reviewCount ?? 0,
+src/app/(frontend)/page.tsx-264-        completedTransactionCount: user.completedTransactionCount ?? 0,
+src/app/(frontend)/page.tsx-265-        paymentMethods: user.paymentMethods ?? ['card', 'cash'],
+src/app/(frontend)/page.tsx-266-      }
+src/app/(frontend)/page.tsx-267-    : null
+src/app/(frontend)/page.tsx-268-
+src/app/(frontend)/page.tsx-269-  return (
+src/app/(frontend)/page.tsx:270:    <MarketplaceApp
+src/app/(frontend)/page.tsx-271-      conversations={conversations}
+src/app/(frontend)/page.tsx-272-      currentUser={currentUser}
+src/app/(frontend)/page.tsx-273-      favoriteIds={favoriteIds}
+src/app/(frontend)/page.tsx-274-      listings={listings}
+src/app/(frontend)/page.tsx-275-      notifications={notifications}
+src/app/(frontend)/page.tsx:276:      sellerApproved={sellerApproved}
+src/app/(frontend)/page.tsx-277-      transactions={transactions}
+src/app/(frontend)/page.tsx-278-    />
+src/app/(frontend)/page.tsx-279-  )
+src/app/(frontend)/page.tsx-280-}
+
+--- stderr ---
+
+
+Use `read` on the stdout/stderr paths above for the full output.

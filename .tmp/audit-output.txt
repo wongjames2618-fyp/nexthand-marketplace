@@ -1,0 +1,873 @@
+status: exited
+stdout file: /figaro/tool-output/bash/1/stdout (57595 bytes)
+stderr file: /figaro/tool-output/bash/1/stderr (0 bytes)
+exit code: 0
+
+OUTPUT TRUNCATED: the head-and-tail previews below are INCOMPLETE; the middle is omitted. Complete output is saved at the stdout/stderr paths above. If your task depends on omitted content, you MUST use `read` on the relevant file and follow its continuation offsets through the required content before generating or changing code. Do not guess or infer omitted content from the preview. Reading with bash again can truncate again.
+
+--- stdout (head + tail; full output in file above) ---
+--- frontend page/layout ---
+import config from '@payload-config'
+import { getPayload } from 'payload'
+import { appAuth } from '@/lib/app-auth'
+import MarketplaceApp, {
+  type AppUser,
+  type ConversationSummary,
+  type ListingCard,
+  type NotificationSummary,
+  type TransactionSummary,
+} from './MarketplaceApp'
+
+function relationID(value: unknown) {
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (value && typeof value === 'object' && 'id' in value) return String(value.id)
+  return ''
+}
+
+function displayLocation(value: unknown) {
+  const location = String(value ?? '').trim()
+  const legacyCityMap: Array<[string, string]> = [
+    ['astoria', 'Ipoh, Perak'],
+    ['brooklyn', 'Kuala Lumpur'],
+    ['bushwick', 'Subang Jaya, Selangor'],
+    ['hoboken', 'Melaka City, Melaka'],
+    ['jersey city', 'Johor Bahru, Johor'],
+    ['manhattan', 'Petaling Jaya, Selangor'],
+    ['park slope', 'Putrajaya'],
+    ['queens', 'Shah Alam, Selangor'],
+    ['soho', 'George Town, Penang'],
+    ['williamsburg', 'Kota Kinabalu, Sabah'],
+    ['san francisco', 'Kuala Lumpur'],
+    ['oakland', 'Petaling Jaya, Selangor'],
+    ['berkeley', 'George Town, Penang'],
+    ['sacramento', 'Johor Bahru, Johor'],
+  ]
+  return (
+    legacyCityMap.find(([legacyCity]) => location.toLowerCase().includes(legacyCity))?.[1] ??
+    location
+  )
+}
+
+function toListingCard(
+  doc: Record<string, unknown>,
+  sellerProfiles: Map<string, Record<string, unknown>>,
+): ListingCard {
+  const images = Array.isArray(doc.images)
+    ? doc.images.flatMap((image) => {
+        if (!image || typeof image !== 'object' || !('url' in image) || !image.url) return []
+        return [
+          {
+            id: String('id' in image ? image.id : ''),
+            url: String(image.url),
+            alt: String('alt' in image ? image.alt : doc.title),
+            width: Number('width' in image ? image.width : 900) || 900,
+            height: Number('height' in image ? image.height : 1100) || 1100,
+          },
+        ]
+      })
+    : []
+  const seller =
+    doc.seller && typeof doc.seller === 'object'
+      ? (doc.seller as Record<string, unknown>)
+      : undefined
+  const suggested =
+    doc.suggestedPrice && typeof doc.suggestedPrice === 'object'
+      ? (doc.suggestedPrice as Record<string, unknown>)
+      : undefined
+  const sellerProfile = sellerProfiles.get(relationID(doc.seller))
+
+  return {
+    id: String(doc.id),
+    title: String(doc.title ?? ''),
+    slug: String(doc.slug ?? ''),
+    description: String(doc.description ?? ''),
+    category: String(doc.category ?? 'other'),
+    condition: String(doc.condition ?? 'good'),
+    location: displayLocation(doc.location),
+    price: Number(doc.price) || 0,
+    originalPrice: Number(doc.originalPrice) || 0,
+    productAgeMonths: Number(doc.productAgeMonths) || 0,
+    demandLevel: String(doc.demandLevel ?? 'medium'),
+    status: String(doc.status ?? 'active'),
+    images,
+    suggestedLow: Number(suggested?.low) || 0,
+    suggestedHigh: Number(suggested?.high) || 0,
+    seller: {
+      id: relationID(doc.seller),
+      displayName: String(seller?.displayName ?? 'NextHand seller'),
+      username: String(seller?.username ?? 'seller'),
+      location: displayLocation(seller?.location),
+      rating: Number(seller?.rating) || 0,
+      reviewCount: Number(seller?.reviewCount) || 0,
+      verificationStatus: String(seller?.verificationStatus ?? 'unverified'),
+      sellerName: String(sellerProfile?.sellerName ?? seller?.displayName ?? 'NextHand seller'),
+      experience: String(sellerProfile?.experience ?? 'legacy'),
+      yearsSelling: Number(sellerProfile?.yearsSelling) || 0,
+      categories: Array.isArray(sellerProfile?.categories)
+        ? sellerProfile.categories.map(String)
+        : [],
+      sellingStory: String(sellerProfile?.sellingStory ?? ''),
+      sellerSince: String(sellerProfile?.createdAt ?? seller?.createdAt ?? ''),
+    },
+    createdAt: String(doc.createdAt ?? ''),
+  }
+}
+
+export default async function HomePage() {
+  const payload = await getPayload({ config })
+  let user = await appAuth.currentUser()
+  if (!user) {
+    const demoUsers = await payload.find({
+      collection: 'users',
+      overrideAccess: true,
+      depth: 0,
+      limit: 1,
+      where: { username: { equals: 'mayastone' } },
+    })
+    user = demoUsers.docs[0] ?? null
+  }
+  const [listingResult, publicSellerResult] = await Promise.all([
+    payload.find({
+      collection: 'listings',
+      overrideAccess: false,
+      user: user ?? undefined,
+      depth: 2,
+      limit: 100,
+      sort: '-createdAt',
+    }),
+    payload.find({
+      collection: 'seller-profiles',
+      overrideAccess: false,
+      depth: 0,
+      limit: 100,
+      where: { status: { equals: 'approved' } },
+    }),
+  ])
+  const sellerProfiles = new Map(
+    publicSellerResult.docs.map((profile) => [
+      relationID(profile.user),
+      profile as unknown as Record<string, unknown>,
+    ]),
+  )
+  const listings = listingResult.docs.map((doc) =>
+    toListingCard(doc as unknown as Record<string, unknown>, sellerProfiles),
+  )
+
+  let favoriteIds: string[] = []
+  let notifications: NotificationSummary[] = []
+  let transactions: TransactionSummary[] = []
+  let conversations: ConversationSummary[] = []
+  let sellerApproved = false
+
+  if (user) {
+    const [
+      favoriteResult,
+      notificationResult,
+      transactionResult,
+      conversationResult,
+      sellerResult,
+    ] = await Promise.all([
+      payload.find({
+        collection: 'favorites',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 100,
+      }),
+      payload.find({
+        collection: 'notifications',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 30,
+        sort: '-createdAt',
+      }),
+      payload.find({
+        collection: 'transactions',
+        overrideAccess: false,
+        user,
+        depth: 1,
+        limit: 50,
+        sort: '-createdAt',
+      }),
+      payload.find({
+        collection: 'conversations',
+        overrideAccess: false,
+        user,
+        depth: 2,
+        limit: 30,
+        sort: '-lastMessageAt',
+      }),
+      payload.find({
+        collection: 'seller-profiles',
+        overrideAccess: false,
+        user,
+        depth: 0,
+        limit: 1,
+        where: {
+          and: [{ user: { equals: user.id } }, { status: { equals: 'approved' } }],
+        },
+      }),
+    ])
+    sellerApproved = sellerResult.docs.length > 0
+
+    favoriteIds = favoriteResult.docs.map((favorite) => relationID(favorite.listing))
+    notifications = notificationResult.docs.map((notification) => ({
+      id: String(notification.id),
+      title: notification.title,
+      body: notification.body,
+      type: notification.type,
+      read: Boolean(notification.readAt),
+      createdAt: notification.createdAt,
+    }))
+    transactions = transactionResult.docs.map((transaction) => ({
+      id: String(transaction.id),
+      status: transaction.status,
+      price: transaction.agreedPrice,
+      fulfilment: transaction.fulfilment,
+      paymentStatus: transaction.paymentStatus ?? 'paid',
+      courierService: transaction.courierService ?? '',
+import React from 'react'
+import type { Metadata } from 'next'
+import Script from 'next/script'
+import { BodyCustomCode, renderHeadCustomCode } from '@/lib/make-custom-code'
+import { makeSiteSettings, sanitizeHtmlAttribute } from '@/lib/make-site-settings'
+import './styles.css'
+
+const defaultTitle = 'NextHand — buy and sell pre-loved'
+const title = makeSiteSettings.title ?? defaultTitle
+const description =
+  makeSiteSettings.description ??
+  'Discover, buy, and sell second-hand items nearby through a safer, simpler marketplace.'
+const favicon = makeSiteSettings.icons?.icon
+const socialImage = makeSiteSettings.openGraph?.image
+const googleAnalyticsId = sanitizeHtmlAttribute(makeSiteSettings.analytics?.googleAnalyticsId)
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  title,
+  description,
+  robots: makeSiteSettings.robots?.index === false ? { follow: false, index: false } : undefined,
+  icons: favicon ? { icon: favicon } : undefined,
+  openGraph: {
+    title,
+    description,
+    images: socialImage ? [socialImage] : undefined,
+  },
+  twitter: socialImage
+    ? {
+        card: 'summary_large_image',
+        images: [socialImage],
+      }
+    : undefined,
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const language = sanitizeHtmlAttribute(makeSiteSettings.language) || 'en'
+  const addBypassLinks = makeSiteSettings.accessibility?.addBypassLinks === true
+  const customScripts = makeSiteSettings.customScripts
+
+  return (
+    <html lang={language}>
+      <head>
+        {renderHeadCustomCode(customScripts?.headStart, 'head-start')}
+        {renderHeadCustomCode(customScripts?.headEnd, 'head-end')}
+      </head>
+      <body className="min-h-screen bg-white text-zinc-950 antialiased">
+        <BodyCustomCode html={customScripts?.bodyStart} />
+        {addBypassLinks && (
+          <a className="figma-bypass-link" href="#root">
+            Skip to content
+          </a>
+        )}
+        <div id="root" tabIndex={-1}>
+          {children}
+        </div>
+        {googleAnalyticsId && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${googleAnalyticsId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="figma-google-analytics" strategy="afterInteractive">
+              {`
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', ${JSON.stringify(googleAnalyticsId)});
+`}
+            </Script>
+          </>
+        )}
+        <BodyCustomCode html={customScripts?.bodyEnd} />
+      </body>
+    </html>
+  )
+}
+--- app symbols/screens ---
+src/app/(frontend)/MarketplaceApp.tsx:14:  reportListingAction,
+src/app/(frontend)/MarketplaceApp.tsx:41:  seller: {
+src/app/(frontend)/MarketplaceApp.tsx:46:    rating: number
+src/app/(frontend)/MarketplaceApp.tsx:47:    reviewCount: number
+src/app/(frontend)/MarketplaceApp.tsx:48:    verificationStatus: string
+src/app/(frontend)/MarketplaceApp.tsx:49:    sellerName: string
+src/app/(frontend)/MarketplaceApp.tsx:54:    sellerSince: string
+src/app/(frontend)/MarketplaceApp.tsx:65:  verificationStatus: string
+src/app/(frontend)/MarketplaceApp.tsx:85:  trackingNumber: string
+src/app/(frontend)/MarketplaceApp.tsx:87:  trackingNote: string
+src/app/(frontend)/MarketplaceApp.tsx:315:  favoriteIds,
+src/app/(frontend)/MarketplaceApp.tsx:316:  notifications,
+src/app/(frontend)/MarketplaceApp.tsx:317:  sellerApproved: initialSellerApproved,
+src/app/(frontend)/MarketplaceApp.tsx:318:  transactions,
+src/app/(frontend)/MarketplaceApp.tsx:323:  favoriteIds: string[]
+src/app/(frontend)/MarketplaceApp.tsx:324:  notifications: NotificationSummary[]
+src/app/(frontend)/MarketplaceApp.tsx:325:  sellerApproved: boolean
+src/app/(frontend)/MarketplaceApp.tsx:326:  transactions: TransactionSummary[]
+src/app/(frontend)/MarketplaceApp.tsx:332:  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+src/app/(frontend)/MarketplaceApp.tsx:333:  const [sellerJustApproved, setSellerJustApproved] = useState(false)
+src/app/(frontend)/MarketplaceApp.tsx:341:  const [saved, setSaved] = useState(new Set(favoriteIds))
+src/app/(frontend)/MarketplaceApp.tsx:346:    | 'seller'
+src/app/(frontend)/MarketplaceApp.tsx:349:    | 'saved'
+src/app/(frontend)/MarketplaceApp.tsx:350:    | 'notifications'
+src/app/(frontend)/MarketplaceApp.tsx:362:  const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
+src/app/(frontend)/MarketplaceApp.tsx:365:    currentUser?.verificationStatus === 'verified',
+src/app/(frontend)/MarketplaceApp.tsx:367:  const [verificationStep, setVerificationStep] = useState<'intro' | 'checking' | 'verified'>(
+src/app/(frontend)/MarketplaceApp.tsx:368:    currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
+src/app/(frontend)/MarketplaceApp.tsx:378:    { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
+src/app/(frontend)/MarketplaceApp.tsx:382:  const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
+src/app/(frontend)/MarketplaceApp.tsx:383:  const [reportingListing, setReportingListing] = useState<ListingCard | null>(null)
+src/app/(frontend)/MarketplaceApp.tsx:386:  const [chatReturnTo, setChatReturnTo] = useState<'offer' | 'seller' | 'inbox'>('inbox')
+src/app/(frontend)/MarketplaceApp.tsx:403:  const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
+src/app/(frontend)/MarketplaceApp.tsx:404:  const unreadCount = notifications.filter((item) => !item.read).length
+src/app/(frontend)/MarketplaceApp.tsx:411:      if (listing.seller.id !== currentUser?.id) users.set(listing.seller.id, listing.seller)
+src/app/(frontend)/MarketplaceApp.tsx:464:    nextPanel?: 'sell' | 'seller' | 'payments' | 'saved' | 'notifications' | 'inbox' | 'account',
+src/app/(frontend)/MarketplaceApp.tsx:497:    if (sellerApproved) {
+src/app/(frontend)/MarketplaceApp.tsx:501:    requireAccount('seller', () => setSellerJustApproved(false))
+src/app/(frontend)/MarketplaceApp.tsx:592:  function applyAISuggestion() {
+src/app/(frontend)/MarketplaceApp.tsx:602:    setToast('AI suggestions applied. Review and edit anything before publishing.')
+src/app/(frontend)/MarketplaceApp.tsx:663:            <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
+src/app/(frontend)/MarketplaceApp.tsx:675:            <span className="hidden rounded-md border border-[#18392f]/10 px-1.5 py-0.5 text-[10px] sm:block">
+src/app/(frontend)/MarketplaceApp.tsx:697:            onClick={() => requireAccount('saved')}
+src/app/(frontend)/MarketplaceApp.tsx:698:            aria-label="View saved products"
+src/app/(frontend)/MarketplaceApp.tsx:700:            <Icon name="heart" className="size-[1.15rem]" filled={saved.size > 0} />
+src/app/(frontend)/MarketplaceApp.tsx:711:            onClick={() => requireAccount('notifications')}
+src/app/(frontend)/MarketplaceApp.tsx:768:                    className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] shadow-lg sm:left-10 sm:top-8 ${listingStatusClass(listing.status)}`}
+src/app/(frontend)/MarketplaceApp.tsx:775:                        <span className="rounded-full bg-[#efb856] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#18392f]">
+src/app/(frontend)/MarketplaceApp.tsx:783:                        <h1 className="font-serif text-4xl leading-[0.98] tracking-tight sm:text-6xl">
+src/app/(frontend)/MarketplaceApp.tsx:802:                        onClick={() => setViewSeller(listing.seller)}
+src/app/(frontend)/MarketplaceApp.tsx:805:                          {listing.seller.displayName.slice(0, 1)}
+src/app/(frontend)/MarketplaceApp.tsx:807:                        @{listing.seller.username}
+src/app/(frontend)/MarketplaceApp.tsx:818:                          className={`grid size-12 place-items-center rounded-full backdrop-blur-md ${saved.has(listing.id) ? 'bg-[#d8704b]' : 'bg-black/30'}`}
+src/app/(frontend)/MarketplaceApp.tsx:820:                          <Icon name="heart" filled={saved.has(listing.id)} />
+src/app/(frontend)/MarketplaceApp.tsx:878:                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#efb856]">
+src/app/(frontend)/MarketplaceApp.tsx:891:              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp.tsx:894:              <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
+src/app/(frontend)/MarketplaceApp.tsx:906:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp.tsx:920:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp.tsx:934:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp.tsx:947:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp.tsx:989:                          className={`absolute right-2.5 top-2.5 z-20 grid size-9 place-items-center rounded-full bg-[#fffdf7]/90 backdrop-blur ${saved.has(listing.id) ? 'text-[#d8704b]' : ''}`}
+src/app/(frontend)/MarketplaceApp.tsx:996:                            filled={saved.has(listing.id)}
+src/app/(frontend)/MarketplaceApp.tsx:1000:                          className={`absolute left-2.5 top-2.5 z-20 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-[0.08em] ${listingStatusClass(listing.status)}`}
+src/app/(frontend)/MarketplaceApp.tsx:1009:                        className="mt-3 block w-full text-left"
+src/app/(frontend)/MarketplaceApp.tsx:1115:                className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] shadow-lg ${listingStatusClass(selected.status)}`}
+src/app/(frontend)/MarketplaceApp.tsx:1121:              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp.tsx:1164:                onClick={() => setViewSeller(selected.seller)}
+src/app/(frontend)/MarketplaceApp.tsx:1167:                  {selected.seller.displayName[0]}
+src/app/(frontend)/MarketplaceApp.tsx:1170:                  <p className="text-sm font-bold">{selected.seller.displayName}</p>
+src/app/(frontend)/MarketplaceApp.tsx:1172:                    @{selected.seller.username} · {selected.seller.location}
+src/app/(frontend)/MarketplaceApp.tsx:1176:                  {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
+src/app/(frontend)/MarketplaceApp.tsx:1182:                    selected.seller.verificationStatus === 'verified'
+src/app/(frontend)/MarketplaceApp.tsx:1187:                {selected.seller.verificationStatus === 'verified'
+src/app/(frontend)/MarketplaceApp.tsx:1188:                  ? 'Verified seller'
+src/app/(frontend)/MarketplaceApp.tsx:1217:                        participant: selected.seller.displayName,
+src/app/(frontend)/MarketplaceApp.tsx:1221:                      setChatReturnTo('offer')
+src/app/(frontend)/MarketplaceApp.tsx:1233:                  <Icon name="heart" className="size-4" filled={saved.has(selected.id)} /> Save
+src/app/(frontend)/MarketplaceApp.tsx:1247:                    <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
+src/app/(frontend)/MarketplaceApp.tsx:1248:                      Your offer
+src/app/(frontend)/MarketplaceApp.tsx:1271:                      Send offer
+src/app/(frontend)/MarketplaceApp.tsx:1283:                    You can keep it saved for reference, but checkout and new offers are
+src/app/(frontend)/MarketplaceApp.tsx:1301:                <h2 className="font-serif text-3xl">{viewSeller.sellerName}</h2>
+src/app/(frontend)/MarketplaceApp.tsx:1307:                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp.tsx:1312:                    ? 'Established seller'
+src/app/(frontend)/MarketplaceApp.tsx:1317:                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp.tsx:1335:                  {viewSeller.rating ? `${viewSeller.rating.toFixed(1)} / 5` : 'New seller'}
+src/app/(frontend)/MarketplaceApp.tsx:1341:                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Seller approved'}
+src/app/(frontend)/MarketplaceApp.tsx:1347:                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp.tsx:1364:                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp.tsx:1365:                  About this seller
+src/app/(frontend)/MarketplaceApp.tsx:1377:                  id: `seller-${viewSeller.id}`,
+src/app/(frontend)/MarketplaceApp.tsx:1382:                setChatReturnTo('seller')
+src/app/(frontend)/MarketplaceApp.tsx:1386:              <Icon name="message" className="size-4" /> Chat with seller
+src/app/(frontend)/MarketplaceApp.tsx:1401:            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp.tsx:1425:            <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#52705e]">
+src/app/(frontend)/MarketplaceApp.tsx:1435:                  className="rounded-xl bg-[#18392f] px-4 text-xs font-bold normal-case tracking-normal text-white"
+src/app/(frontend)/MarketplaceApp.tsx:1475:                        <strong className="block text-xs">{user.displayName}</strong>
+src/app/(frontend)/MarketplaceApp.tsx:1476:                        <span className="block text-[10px] text-[#718078]">
+src/app/(frontend)/MarketplaceApp.tsx:1499:            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp.tsx:1507:                ? 'Sign in to save, offer, message, and sell.'
+src/app/(frontend)/MarketplaceApp.tsx:1587:                A demo account is prefilled so you can explore selling, favorites, offers, and
+src/app/(frontend)/MarketplaceApp.tsx:1595:      {panel === 'seller' && currentUser && (
+src/app/(frontend)/MarketplaceApp.tsx:1596:        <Sheet title="Register seller identity" onClose={() => setPanel(null)} wide>
+src/app/(frontend)/MarketplaceApp.tsx:1597:          {sellerJustApproved ? (
+src/app/(frontend)/MarketplaceApp.tsx:1603:                <p className="mt-7 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#efb856]">
+src/app/(frontend)/MarketplaceApp.tsx:1610:                  Your prototype seller profile is active. Close this message, then click Sell again
+src/app/(frontend)/MarketplaceApp.tsx:1624:                <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
+src/app/(frontend)/MarketplaceApp.tsx:1625:                  Buyer → seller
+src/app/(frontend)/MarketplaceApp.tsx:1637:                  <p>3. Describe or upload seller proof</p>
+src/app/(frontend)/MarketplaceApp.tsx:1641:                  Prototype review is completed instantly. A production version would use manual or
+src/app/(frontend)/MarketplaceApp.tsx:1642:                  supported identity verification.
+src/app/(frontend)/MarketplaceApp.tsx:1653:                    if (result.ok && result.sellerApproved) {
+src/app/(frontend)/MarketplaceApp.tsx:1664:                    name="sellerName"
+src/app/(frontend)/MarketplaceApp.tsx:1676:                      <option value="first-time">First-time seller</option>
+src/app/(frontend)/MarketplaceApp.tsx:1677:                      <option value="occasional">Occasional seller</option>
+src/app/(frontend)/MarketplaceApp.tsx:1678:                      <option value="experienced">Experienced seller</option>
+src/app/(frontend)/MarketplaceApp.tsx:1730:                    placeholder="Describe receipts, previous listings, owned inventory, or other proof…"
+src/app/(frontend)/MarketplaceApp.tsx:1758:                  {isPending ? 'Reviewing…' : 'Submit seller identity'}
+src/app/(frontend)/MarketplaceApp.tsx:1789:                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#efb856]">
+src/app/(frontend)/MarketplaceApp.tsx:1948:                    className="mt-2 block max-w-full text-[10px] font-normal"
+src/app/(frontend)/MarketplaceApp.tsx:1962:                    <p className="text-xs font-extrabold">AI-assisted listing prototype</p>
+src/app/(frontend)/MarketplaceApp.tsx:1963:                    <span className="ml-auto rounded-full bg-[#18392f] px-2 py-1 text-[8px] font-bold uppercase tracking-wider text-white">
+src/app/(frontend)/MarketplaceApp.tsx:1987:                          onClick={applyAISuggestion}
+src/app/(frontend)/MarketplaceApp.tsx:1989:                          Apply suggestions, then review
+src/app/(frontend)/MarketplaceApp.tsx:2169:                  {transactions.length ? (
+src/app/(frontend)/MarketplaceApp.tsx:2170:                    transactions.map((transaction) => (
+src/app/(frontend)/MarketplaceApp.tsx:2171:                      <div className="rounded-xl bg-[#f4efe5] p-3" key={transaction.id}>
+src/app/(frontend)/MarketplaceApp.tsx:2173:                          <p className="text-xs font-bold">{transaction.listingTitle}</p>
+src/app/(frontend)/MarketplaceApp.tsx:2174:                          <strong className="font-serif text-lg">RM {transaction.price}</strong>
+src/app/(frontend)/MarketplaceApp.tsx:2177:                          {transaction.status} · {transaction.fulfilment}
+src/app/(frontend)/MarketplaceApp.tsx:2181:                            Payment {transaction.paymentStatus}
+src/app/(frontend)/MarketplaceApp.tsx:2183:                          {transaction.trackingNumber && (
+src/app/(frontend)/MarketplaceApp.tsx:2185:                              Tracking {transaction.trackingNumber}
+src/app/(frontend)/MarketplaceApp.tsx:2188:                          {transaction.buyerConfirmedReceipt && (
+src/app/(frontend)/MarketplaceApp.tsx:219
+
+[truncated: omitted lines 435-488 (6465 bytes, bytes 25566-32030)]
+
+percase tracking-[0.14em] text-[#8a5a0a]">
+src/app/(frontend)/MarketplaceApp.tsx:2641:              Prototype verification
+src/app/(frontend)/MarketplaceApp.tsx:2643:            {verificationStep === 'intro' && (
+src/app/(frontend)/MarketplaceApp.tsx:2679:                  Run prototype verification
+src/app/(frontend)/MarketplaceApp.tsx:2683:            {verificationStep === 'checking' && (
+src/app/(frontend)/MarketplaceApp.tsx:2696:            {verificationStep === 'verified' && (
+src/app/(frontend)/MarketplaceApp.tsx:2719:      {panel === 'payment' && checkoutItem && (
+src/app/(frontend)/MarketplaceApp.tsx:2721:          title="Prototype checkout"
+src/app/(frontend)/MarketplaceApp.tsx:2733:                <p className="mt-6 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp.tsx:2734:                  Secure checkout preview
+src/app/(frontend)/MarketplaceApp.tsx:2738:                    <h2 className="font-serif text-3xl">{checkoutItem.title}</h2>
+src/app/(frontend)/MarketplaceApp.tsx:2740:                      Sold by {checkoutItem.seller.displayName}
+src/app/(frontend)/MarketplaceApp.tsx:2743:                  <strong className="font-serif text-3xl">RM {checkoutItem.price}</strong>
+src/app/(frontend)/MarketplaceApp.tsx:2758:                  <input type="hidden" name="listingId" value={checkoutItem.id} />
+src/app/(frontend)/MarketplaceApp.tsx:2823:                    Pay RM {checkoutItem.price} in prototype
+src/app/(frontend)/MarketplaceApp.tsx:2845:                  <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-700">
+src/app/(frontend)/MarketplaceApp.tsx:2850:                    The transaction now appears in history, where delivery, tracking, receipt, and
+src/app/(frontend)/MarketplaceApp.tsx:2851:                    review states can be demonstrated.
+src/app/(frontend)/MarketplaceApp.tsx:2860:                    View transaction
+src/app/(frontend)/MarketplaceApp2.tsx:7:  blockUserAction,
+src/app/(frontend)/MarketplaceApp2.tsx:15:  reportListingAction,
+src/app/(frontend)/MarketplaceApp2.tsx:42:  seller: {
+src/app/(frontend)/MarketplaceApp2.tsx:47:    rating: number
+src/app/(frontend)/MarketplaceApp2.tsx:48:    reviewCount: number
+src/app/(frontend)/MarketplaceApp2.tsx:49:    verificationStatus: string
+src/app/(frontend)/MarketplaceApp2.tsx:50:    sellerName: string
+src/app/(frontend)/MarketplaceApp2.tsx:55:    sellerSince: string
+src/app/(frontend)/MarketplaceApp2.tsx:66:  verificationStatus: string
+src/app/(frontend)/MarketplaceApp2.tsx:86:  trackingNumber: string
+src/app/(frontend)/MarketplaceApp2.tsx:88:  trackingNote: string
+src/app/(frontend)/MarketplaceApp2.tsx:302:  favoriteIds,
+src/app/(frontend)/MarketplaceApp2.tsx:303:  notifications,
+src/app/(frontend)/MarketplaceApp2.tsx:304:  sellerApproved: initialSellerApproved,
+src/app/(frontend)/MarketplaceApp2.tsx:305:  transactions,
+src/app/(frontend)/MarketplaceApp2.tsx:310:  favoriteIds: string[]
+src/app/(frontend)/MarketplaceApp2.tsx:311:  notifications: NotificationSummary[]
+src/app/(frontend)/MarketplaceApp2.tsx:312:  sellerApproved: boolean
+src/app/(frontend)/MarketplaceApp2.tsx:313:  transactions: TransactionSummary[]
+src/app/(frontend)/MarketplaceApp2.tsx:319:  const [sellerApproved, setSellerApproved] = useState(initialSellerApproved)
+src/app/(frontend)/MarketplaceApp2.tsx:327:  const [saved, setSaved] = useState(new Set(favoriteIds))
+src/app/(frontend)/MarketplaceApp2.tsx:332:    | 'seller'
+src/app/(frontend)/MarketplaceApp2.tsx:335:    | 'saved'
+src/app/(frontend)/MarketplaceApp2.tsx:336:    | 'notifications'
+src/app/(frontend)/MarketplaceApp2.tsx:348:  const [checkoutItem, setCheckoutItem] = useState<ListingCard | null>(null)
+src/app/(frontend)/MarketplaceApp2.tsx:351:    currentUser?.verificationStatus === 'verified',
+src/app/(frontend)/MarketplaceApp2.tsx:353:  const [verificationStep, setVerificationStep] = useState<'intro' | 'checking' | 'verified'>(
+src/app/(frontend)/MarketplaceApp2.tsx:354:    currentUser?.verificationStatus === 'verified' ? 'verified' : 'intro',
+src/app/(frontend)/MarketplaceApp2.tsx:364:    { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
+src/app/(frontend)/MarketplaceApp2.tsx:368:  const [viewSeller, setViewSeller] = useState<ListingCard['seller'] | null>(null)
+src/app/(frontend)/MarketplaceApp2.tsx:370:  const [safetyMode, setSafetyMode] = useState<'all' | 'report'>('all')
+src/app/(frontend)/MarketplaceApp2.tsx:388:  const myListings = listings.filter((listing) => listing.seller.id === currentUser?.id)
+src/app/(frontend)/MarketplaceApp2.tsx:389:  const unreadCount = notifications.filter((item) => !item.read).length
+src/app/(frontend)/MarketplaceApp2.tsx:396:      if (listing.seller.id !== currentUser?.id) users.set(listing.seller.id, listing.seller)
+src/app/(frontend)/MarketplaceApp2.tsx:443:    nextPanel?: 'sell' | 'seller' | 'payments' | 'saved' | 'notifications' | 'inbox' | 'account',
+src/app/(frontend)/MarketplaceApp2.tsx:476:    requireAccount(sellerApproved ? 'sell' : 'seller')
+src/app/(frontend)/MarketplaceApp2.tsx:567:  function applyAISuggestion() {
+src/app/(frontend)/MarketplaceApp2.tsx:577:    setToast('AI suggestions applied. Review and edit anything before publishing.')
+src/app/(frontend)/MarketplaceApp2.tsx:638:            <span className="hidden text-lg font-bold tracking-[-0.04em] sm:block">NextHand</span>
+src/app/(frontend)/MarketplaceApp2.tsx:650:            <span className="hidden rounded-md border border-[#18392f]/10 px-1.5 py-0.5 text-[10px] sm:block">
+src/app/(frontend)/MarketplaceApp2.tsx:672:            onClick={() => requireAccount('saved')}
+src/app/(frontend)/MarketplaceApp2.tsx:673:            aria-label="View saved products"
+src/app/(frontend)/MarketplaceApp2.tsx:675:            <Icon name="heart" className="size-[1.15rem]" filled={saved.size > 0} />
+src/app/(frontend)/MarketplaceApp2.tsx:686:            onClick={() => requireAccount('notifications')}
+src/app/(frontend)/MarketplaceApp2.tsx:745:                        <span className="rounded-full bg-[#efb856] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#18392f]">
+src/app/(frontend)/MarketplaceApp2.tsx:753:                        <h1 className="font-serif text-4xl leading-[0.98] tracking-tight sm:text-6xl">
+src/app/(frontend)/MarketplaceApp2.tsx:778:                          {listing.seller.displayName.slice(0, 1)}
+src/app/(frontend)/MarketplaceApp2.tsx:780:                        @{listing.seller.username}
+src/app/(frontend)/MarketplaceApp2.tsx:791:                          className={`grid size-12 place-items-center rounded-full backdrop-blur-md ${saved.has(listing.id) ? 'bg-[#d8704b]' : 'bg-black/30'}`}
+src/app/(frontend)/MarketplaceApp2.tsx:793:                          <Icon name="heart" filled={saved.has(listing.id)} />
+src/app/(frontend)/MarketplaceApp2.tsx:837:                              setSafetyMode('report')
+src/app/(frontend)/MarketplaceApp2.tsx:856:                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#efb856]">
+src/app/(frontend)/MarketplaceApp2.tsx:869:              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp2.tsx:872:              <h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">
+src/app/(frontend)/MarketplaceApp2.tsx:884:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp2.tsx:898:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp2.tsx:912:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp2.tsx:925:              <label className="block border-t border-[#18392f]/10 py-4 text-xs font-bold">
+src/app/(frontend)/MarketplaceApp2.tsx:967:                          className={`absolute right-2.5 top-2.5 z-20 grid size-9 place-items-center rounded-full bg-[#fffdf7]/90 backdrop-blur ${saved.has(listing.id) ? 'text-[#d8704b]' : ''}`}
+src/app/(frontend)/MarketplaceApp2.tsx:974:                            filled={saved.has(listing.id)}
+src/app/(frontend)/MarketplaceApp2.tsx:982:                        className="mt-3 block w-full text-left"
+src/app/(frontend)/MarketplaceApp2.tsx:1089:              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp2.tsx:1117:                    aria-label="Report or block"
+src/app/(frontend)/MarketplaceApp2.tsx:1126:                onClick={() => setViewSeller(selected.seller)}
+src/app/(frontend)/MarketplaceApp2.tsx:1129:                  {selected.seller.displayName[0]}
+src/app/(frontend)/MarketplaceApp2.tsx:1132:                  <p className="text-sm font-bold">{selected.seller.displayName}</p>
+src/app/(frontend)/MarketplaceApp2.tsx:1134:                    @{selected.seller.username} · {selected.seller.location}
+src/app/(frontend)/MarketplaceApp2.tsx:1138:                  {selected.seller.rating ? `★ ${selected.seller.rating.toFixed(1)}` : 'New seller'}
+src/app/(frontend)/MarketplaceApp2.tsx:1144:                    selected.seller.verificationStatus === 'verified'
+src/app/(frontend)/MarketplaceApp2.tsx:1149:                {selected.seller.verificationStatus === 'verified'
+src/app/(frontend)/MarketplaceApp2.tsx:1150:                  ? 'Verified seller'
+src/app/(frontend)/MarketplaceApp2.tsx:1174:                        participant: selected.seller.displayName,
+src/app/(frontend)/MarketplaceApp2.tsx:1190:                  <Icon name="heart" className="size-4" filled={saved.has(selected.id)} /> Save
+src/app/(frontend)/MarketplaceApp2.tsx:1203:                  <label className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52705e]">
+src/app/(frontend)/MarketplaceApp2.tsx:1204:                    Your offer
+src/app/(frontend)/MarketplaceApp2.tsx:1227:                    Send offer
+src/app/(frontend)/MarketplaceApp2.tsx:1234:                    {safetyMode === 'report' ? 'Report listing' : 'Report or block'}
+src/app/(frontend)/MarketplaceApp2.tsx:1241:                      runAction(() => reportListingAction(new FormData(event.currentTarget)))
+src/app/(frontend)/MarketplaceApp2.tsx:1258:                      Submit report
+src/app/(frontend)/MarketplaceApp2.tsx:1267:                        runAction(() => blockUserAction(new FormData(event.currentTarget)), true)
+src/app/(frontend)/MarketplaceApp2.tsx:1270:                      <input type="hidden" name="blockedUserId" value={selected.seller.id} />
+src/app/(frontend)/MarketplaceApp2.tsx:1271:                      <button className="font-bold text-red-700">Block this seller</button>
+src/app/(frontend)/MarketplaceApp2.tsx:1289:                <h2 className="font-serif text-3xl">{viewSeller.sellerName}</h2>
+src/app/(frontend)/MarketplaceApp2.tsx:1295:                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp2.tsx:1300:                    ? 'Established seller'
+src/app/(frontend)/MarketplaceApp2.tsx:1305:                <p className="text-[9px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp2.tsx:1323:                  {viewSeller.rating ? `${viewSeller.rating.toFixed(1)} / 5` : 'New seller'}
+src/app/(frontend)/MarketplaceApp2.tsx:1329:                  {viewSeller.verificationStatus === 'verified' ? 'Verified' : 'Seller approved'}
+src/app/(frontend)/MarketplaceApp2.tsx:1335:                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp2.tsx:1352:                <p className="text-[10px] font-bold uppercase tracking-wider text-[#718078]">
+src/app/(frontend)/MarketplaceApp2.tsx:1353:                  About this seller
+src/app/(frontend)/MarketplaceApp2.tsx:1365:                  id: `seller-${viewSeller.id}`,
+src/app/(frontend)/MarketplaceApp2.tsx:1374:              <Icon name="message" className="size-4" /> Chat with seller
+src/app/(frontend)/MarketplaceApp2.tsx:1389:            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp2.tsx:1413:            <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.12em] text-[#52705e]">
+src/app/(frontend)/MarketplaceApp2.tsx:1423:                  className="rounded-xl bg-[#18392f] px-4 text-xs font-bold normal-case tracking-normal text-white"
+src/app/(frontend)/MarketplaceApp2.tsx:1463:                        <strong className="block text-xs">{user.displayName}</strong>
+src/app/(frontend)/MarketplaceApp2.tsx:1464:                        <span className="block text-[10px] text-[#718078]">
+src/app/(frontend)/MarketplaceApp2.tsx:1487:            <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#d8704b]">
+src/app/(frontend)/MarketplaceApp2.tsx:1495:                ? 'Sign in to save, offer, message, and sell.'
+src/app/(frontend)/MarketplaceApp2.tsx:1575:                A demo account is prefilled so you can explore selling, favorites, offers, and
+src/app/(frontend)/MarketplaceApp2.tsx:1583:      {panel === 'seller' && currentUser && (
+src/app/(frontend)/MarketplaceApp2.tsx:1584:        <Sheet title="Register seller identity" onClose={() => setPanel(null)} wide>
+src/app/(frontend)/MarketplaceApp2.tsx:1587:              <span className="inline-flex rounded-full bg-[#efb856] px-3 py-1 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#18392f]">
+src/app/(frontend)/MarketplaceApp2.tsx:1588:                Buyer → seller
+src/app/(frontend)/MarketplaceApp2.tsx:1600:                <p>3. Describe or upload seller proof</p>
+src/app/(frontend)/MarketplaceApp2.tsx:1604:                Prototype review is completed instantly. A production version would use manual or
+src/app/(frontend)/MarketplaceApp2.tsx:1605:                supported identity verification.
+src/app/(frontend)/MarketplaceApp2.tsx:1616:                  if (result.ok && result.sellerApproved) {
+src/app/(frontend)/MarketplaceApp2.tsx:1627:                  name="sellerName"
+src/app/(frontend)/MarketplaceApp2.tsx:1639:                    <option value="first-time">First-time seller</option>
+src/app/(frontend)/MarketplaceApp2.tsx:1640:                    <option value="occasional">Occasional seller</option>
+src/app/(frontend)/MarketplaceApp2.tsx:1641:                    <option value="experienced">Experienced seller</option>
+--- collections/config ---
+import path from 'path'
+import { buildFigmaConfig } from '@payloadcms/figma'
+import { mcpPlugin } from '@payloadcms/plugin-mcp'
+import { en as adminLanguage } from '@payloadcms/translations/languages/en'
+import { fileURLToPath } from 'url'
+import { Admins } from './collections/Admins'
+import { Media } from './collections/Media'
+import { Folders } from './collections/Folders'
+import { Tags } from './collections/Tags'
+import { Users } from './collections/Users'
+import {
+  Blocks,
+  Conversations,
+  Favorites,
+  Listings,
+  Messages,
+  Notifications,
+  Offers,
+  Reports,
+  Reviews,
+  SellerProfiles,
+  Transactions,
+} from './collections/Marketplace'
+
+const filename = fileURLToPath(import.meta.url)
+const dirname = path.dirname(filename)
+
+export default buildFigmaConfig({
+  admin: {
+    user: Admins.slug,
+    constrainWidth: true,
+    dashboard: {
+      widgets: [],
+      defaultLayout: [
+        { widgetSlug: 'activity', width: 'full' },
+        { widgetSlug: 'collections', width: 'full' },
+      ],
+    },
+    importMap: {
+      baseDir: path.resolve(dirname),
+    },
+  },
+  i18n: {
+    fallbackLanguage: 'en',
+    supportedLanguages: { en: adminLanguage },
+  },
+  collections: [
+    Admins,
+    Users,
+    Media,
+    Folders,
+    Tags,
+    SellerProfiles,
+    Listings,
+    Favorites,
+    Conversations,
+    Messages,
+    Offers,
+    Transactions,
+    Reviews,
+    Reports,
+    Blocks,
+    Notifications,
+  ],
+  typescript: {
+    outputFile: path.resolve(dirname, 'payload-types.ts'),
+  },
+  localization: {
+    locales: [{ code: 'en', label: 'English' }],
+    fallback: true,
+    defaultLocale: 'en',
+  },
+  plugins: [mcpPlugin({})],
+  figma: {},
+})
+--- src/collections/Admins.ts
+6:  slug: 'admins',
+7:  access: {
+--- src/collections/Folders.ts
+4:  slug: 'folders',
+11:      name: 'name',
+--- src/collections/Marketplace.ts
+114:  slug: 'seller-profiles',
+120:  access: {
+126:  hooks: {
+139:    { name: 'sellerName', type: 'text', required: true, maxLength: 80 },
+141:      name: 'user',
+143:      relationTo: 'users',
+147:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+150:      name: 'experience',
+153:      options: [
+160:    { name: 'yearsSelling', type: 'number', min: 0, max: 80 },
+162:      name: 'categories',
+166:      options: categoryOptions,
+169:      name: 'sellingStory',
+176:      name: 'proofDescription',
+181:      access: {
+188:      name: 'proofImage',
+190:      relationTo: 'media',
+191:      access: {
+198:      name: 'policiesAccepted',
+201:      access: {
+208:      name: 'status',
+210:      options: ['pending', 'approved', 'rejected'],
+213:      access: { create: () => false, update: () => false },
+216:      name: 'reviewNote',
+218:      access: {
+231:  slug: 'listings',
+237:  access: {
+243:  hooks: {
+291:    { name: 'title', type: 'text', required: true, index: true, maxLength: 100 },
+292:    { name: 'slug', type: 'slug', useAsSlug: 'title' },
+294:      name: 'seller',
+296:      relationTo: 'users',
+299:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+302:    { name: 'description', type: 'textarea', required: true, maxLength: 2000 },
+304:      name: 'images',
+306:      relationTo: 'media',
+313:      name: 'category',
+315:      options: categoryOptions,
+321:      name: 'condition',
+323:      options: conditionOptions,
+328:    { name: 'brand', type: 'text', maxLength: 80 },
+329:    { name: 'size', type: 'text', maxLength: 40 },
+330:    { name: 'originalPrice', type: 'number', min: 0, max: 1000000 },
+331:    { name: 'productAgeMonths', type: 'number', min: 0, max: 1200 },
+333:      name: 'demandLevel',
+335:      options: ['low', 'medium', 'high'],
+340:      name: 'aiAssisted',
+344:    { name: 'price', type: 'number', required: true, min: 1, max: 1000000, index: true },
+346:      name: 'suggestedPrice',
+348:      access: { update: () => false },
+350:        { name: 'low', type: 'number', min: 0, access: { update: () => false } },
+351:        { name: 'high', type: 'number', min: 0, access: { update: () => false } },
+354:    { name: 'location', type: 'text', required: true, index: true, maxLength: 100 },
+356:      name: 'deliveryOptions',
+360:      options: [
+367:      name: 'status',
+369:      options: ['active', 'paused', 'reserved', 'sold'],
+381:  slug: 'favorites',
+383:  access: {
+389:  hooks: {
+415:      name: 'user',
+417:      relationTo: 'users',
+420:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+422:    { name: 'listing', type: 'relationship', relationTo: 'listings', required: true, index: true },
+428:  slug: 'conversations',
+430:  access: {
+436:  hooks: {
+458:      name: 'participants',
+460:      relationTo: 'users',
+468:      name: 'listing',
+470:      relationTo: 'listings',
+472:      access: { update: () => false },
+474:    { name: 'lastMessageAt', type: 'date', index: true },
+480:  slug: 'messages',
+482:  access: {
+491:  hooks: {
+514:      name: 'conversation',
+516:      relationTo: 'conversations',
+521:      name: 'sender',
+523:      relationTo: 'users',
+525:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+527:    { name: 'text', type: 'textarea', required: true, maxLength: 2000 },
+528:    { name: 'readAt', type: 'date' },
+535:  slug: 'offers',
+537:  access: {
+543:  hooks: {
+567:    { name: 'listing', type: 'relationship', relationTo: 'listings', required: true, index: true },
+569:      name: 'buyer',
+571:      relationTo: 'users',
+574:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+576:    { name: 'seller', type: 'relationship', relationTo: 'users', required: true, index: true },
+577:    { name: 'amount', type: 'number', required: true, min: 1 },
+579:      name: 'status',
+581:      options: ['pending', 'accepted', 'declined', 'withdrawn'],
+586:    { name: 'message', type: 'textarea', maxLength: 500 },
+592:  slug: 'transactions',
+594:  access: {
+600:  hooks: {
+636:    { name: 'listing', type: 'relationship', relationTo: 'listings', required: true },
+637:    { name: 'offer', type: 'relationship', relationTo: 'offers' },
+639:      name: 'buyer',
+641:      relationTo: 'users',
+644:      access: { update: () => false },
+647:      name: 'seller',
+649:      relationTo: 'users',
+652:      access: { update: () => false },
+655:      name: 'agreedPrice',
+659:      access: { update: () => false },
+662:      name: 'paymentStatus',
+664:      options: ['pending', 'paid', 'refunded'],
+666:      access: { update: () => false },
+669:      name: 'paymentMethod',
+671:      options: ['prototype-card', 'online-banking', 'card', 'cash', 'tng-ewallet'],
+673:      access: { update: () => false },
+676:      name: 'fulfilment',
+678:      options: ['meetup', 'delivery', 'shipping'],
+682:      name: 'status',
+684:      options: ['agreed', 'scheduled', 'in-transit', 'completed', 'cancelled'],
+689:    { name: 'scheduledFor', type: 'date' },
+690:    { name: 'courierService', type: 'text', maxLength: 100 },
+691:    { name: 'trackingNumber', type: 'text', maxLength: 120 },
+692:    { name: 'pickupDetails', type: 'textarea', maxLength: 500 },
+693:    { name: 'trackingNote', type: 'textarea', maxLength: 500 },
+694:    { name: 'buyerConfirmedReceipt', type: 'checkbox', defaultValue: false },
+695:    { name: 'receiptConfirmedAt', type: 'date' },
+696:    { name: 'completedAt', type: 'date' },
+702:  slug: 'reviews',
+704:  access: {
+710:  hooks: {
+762:      name: 'transaction',
+764:      relationTo: 'transactions',
+769:      name: 'reviewer',
+771:      relationTo: 'users',
+773:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+775:    { name: 'reviewee', type: 'relationship', relationTo: 'users', required: true, index: true },
+776:    { name: 'rating', type: 'number', required: true, min: 1, max: 5 },
+777:    { name: 'comment', type: 'textarea', maxLength: 1000 },
+783:  slug: 'reports',
+785:  access: {
+791:  hooks: { beforeChange: [setOwner('reporter')] },
+794:      name: 'reporter',
+796:      relationTo: 'users',
+798:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+800:    { name: 'listing', type: 'relationship', relationTo: 'listings' },
+801:    { name: 'reportedUser', type: 'relationship', relationTo: 'users' },
+803:      name: 'reason',
+806:      options: ['scam', 'counterfeit', 'harassment', 'prohibited', 'spam', 'other'],
+808:    { name: 'details', type: 'textarea', maxLength: 1000 },
+810:      name: 'status',
+812:      options: ['open', 'reviewing', 'resolved'],
+815:      access: { create: () => false, update: () => false },
+822:  slug: 'blocks',
+824:  access: {
+830:  hooks: {
+846:      name: 'blocker',
+848:      relationTo: 'users',
+850:      access: { create: ownerFieldAccess, update: ownerFieldAccess },
+852:    { name: 'blocked', type: 'relationship', relationTo: 'users', required: true, index: true },
+858:  slug: 'notifications',
+860:  access: {
+867:    { name: 'recipient', type: 'relationship', relationTo: 'users', required: true, index: true },
+869:      name: 'type',
+871:      options: ['message', 'offer', 'transaction', 'review', 'system'],
+874:    { name: 'title', type: 'text', required: true, maxLength: 120 },
+875:    { name: 'body', type: 'textarea', required: true, maxLength: 500 },
+876:    { name: 'listing', type: 'relationship', relationTo: 'listings' },
+877:    { name: 'readAt', type: 'date' },
+--- src/collections/Media.ts
+7:  slug: 'media',
+8:  access: {
+22:  hooks: {
+32:      name: 'alt',
+37:      name: 'uploadedBy',
+39:      relationTo: 'users',
+40:      access: {
+45:    createFolderField({ relationTo: 'folders' }),
+46:    createTagField({ relationTo: 'tags' }),
+--- src/collections/Tags.ts
+4:  slug: 'tags',
+11:      name: 'name',
+--- src/collections/Users.ts
+5:  slug: 'users',
+15:  access: {
+23:      name: 'email',
+25:      access: {
+30:    { name: 'displayName', type: 'text', required: true, maxLength: 60 },
+31:    { name: 'username', type: 'text', required: true, unique: true, index: true, maxLength: 30 },
+32:    { name: 'avatar', type: 'upload', relationTo: 'media' },
+33:    { name: 'bio', type: 'textarea', maxLength: 240 },
+34:    { name: 'location', type: 'text', maxLength: 80 },
+36:      name: 'paymentMethods',
+39:      options: [
+48:      name: 'verificationStatus',
+50:      options: ['unverified', 'pending', 'verified'],
+53:      access: { create: () => false, update: () => false },
+56:      name: 'verificationMethod',
+58:      options: ['email', 'phone', 'identity'],
+59:      access: { create: () => false, update: () => false },
+62:      name: 'verifiedAt',
+64:      access: { create: () => false, update: () => false },
+67:      name: 'accountStatus',
+69:      options: ['active', 'suspended'],
+73:      access: { create: () => false, update: () => false },
+76:      name: 'rating',
+81:      access: { create: () => false, update: () => false },
+84:      name: 'reviewCount',
+88:      access: { create: () => false, update: () => false },
+
+--- stderr ---
+
+
+Use `read` on the stdout/stderr paths above for the full output.

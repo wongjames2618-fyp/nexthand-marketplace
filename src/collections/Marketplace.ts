@@ -48,7 +48,16 @@ const categoryOptions = [
   'other',
 ]
 
+const ownDocumentOrAdmin =
+  (field: string): Access =>
+  ({ req }) => {
+    if (req.user?.collection === 'admins') return true
+    if (!isAppUser(req.user)) return false
+    return { [field]: { equals: req.user!.id } }
+  }
+
 const readVisibleListings: Access = ({ req }) => {
+  if (req.user?.collection === 'admins') return true
   const visible: Where[] = [{ status: { in: ['active', 'reserved', 'sold'] } }]
   if (isAppUser(req.user)) visible.push({ seller: { equals: req.user!.id } })
   return { or: visible }
@@ -278,8 +287,8 @@ export const Listings: CollectionConfig = {
   access: {
     create: approvedSeller,
     read: readVisibleListings,
-    update: ownDocument('seller'),
-    delete: ownDocument('seller'),
+    update: ownDocumentOrAdmin('seller'),
+    delete: ownDocumentOrAdmin('seller'),
   },
   hooks: {
     beforeChange: [

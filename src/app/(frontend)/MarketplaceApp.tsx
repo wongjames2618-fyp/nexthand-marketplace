@@ -661,7 +661,23 @@ export default function MarketplaceApp({
   const [aiSuggestion, setAiSuggestion] = useState<AIListingSuggestion | null>(null)
   const [aiError, setAiError] = useState('')
   const [aiPhotoFiles, setAiPhotoFiles] = useState<FileList | null>(null)
+  const [aiPhotoPreviews, setAiPhotoPreviews] = useState<Array<{ name: string; url: string }>>([])
   const [preparingPhotos, setPreparingPhotos] = useState(false)
+
+  useEffect(() => {
+    if (!aiPhotoFiles?.length) {
+      setAiPhotoPreviews([])
+      return
+    }
+    const previews = Array.from(aiPhotoFiles)
+      .filter((file) => file.type.startsWith('image/'))
+      .slice(0, 8)
+      .map((file) => ({ name: file.name, url: URL.createObjectURL(file) }))
+    setAiPhotoPreviews(previews)
+    return () => {
+      previews.forEach((item) => URL.revokeObjectURL(item.url))
+    }
+  }, [aiPhotoFiles])
   const [activeChat, setActiveChat] = useState<ConversationSummary | null>(null)
   const [chatMessages, setChatMessages] = useState([
     { from: 'seller', text: 'Hi! Yes, it is still available. Happy to answer any questions.' },
@@ -2407,6 +2423,9 @@ export default function MarketplaceApp({
           onClose={() => {
             setPanel(null)
             setEditing(null)
+            setAiPhotoFiles(null)
+            setAiSuggestion(null)
+            setAiError('')
           }}
           wide
         >
@@ -2459,7 +2478,12 @@ export default function MarketplaceApp({
                     ? await manageListingAction(data)
                     : await createListingAction(data)
                   finish(result, result.ok)
-                  if (result.ok) setEditing(null)
+                  if (result.ok) {
+                    setEditing(null)
+                    setAiPhotoFiles(null)
+                    setAiSuggestion(null)
+                    setAiError('')
+                  }
                 })
               }}
             >
@@ -2610,13 +2634,47 @@ export default function MarketplaceApp({
               {!editing && (
                 <div className="grid gap-3 rounded-xl border border-dashed border-[#18392f]/25 bg-[#f4efe5] p-4">
                   <label className="grid min-h-32 cursor-pointer place-items-center rounded-xl border border-[#18392f]/12 bg-white p-4 text-center transition hover:border-[#d8704b] hover:bg-[#fffaf2]">
-                    <span className="grid size-10 place-items-center rounded-full bg-[#efb856]/30 text-[#18392f]">
-                      <Icon name="plus" className="size-5" />
-                    </span>
-                    <span className="mt-2 text-sm font-extrabold">Add photos</span>
-                    <span className="mt-1 text-[10px] font-normal text-[#718078]">
-                      Click here to choose up to 8 images
-                    </span>
+                    {aiPhotoPreviews.length > 0 ? (
+                      <div className="grid w-full justify-items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800">
+                          ✓ {aiPhotoPreviews.length}{' '}
+                          {aiPhotoPreviews.length === 1 ? 'photo' : 'photos'} attached
+                        </span>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {aiPhotoPreviews.map((preview, index) => (
+                            <span
+                              key={`${preview.name}-${index}`}
+                              className="relative size-16 overflow-hidden rounded-lg border border-[#18392f]/15 bg-[#f4efe5] shadow-sm"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={preview.url}
+                                alt={preview.name}
+                                className="size-full object-cover"
+                              />
+                              {index === 0 && (
+                                <span className="absolute inset-x-0 bottom-0 bg-[#18392f]/80 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white">
+                                  Cover
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                        <span className="text-[10px] font-normal text-[#718078]">
+                          Click here to change photos (up to 8 images)
+                        </span>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="grid size-10 place-items-center rounded-full bg-[#efb856]/30 text-[#18392f]">
+                          <Icon name="plus" className="size-5" />
+                        </span>
+                        <span className="mt-2 text-sm font-extrabold">Add photos</span>
+                        <span className="mt-1 text-[10px] font-normal text-[#718078]">
+                          Click here to choose up to 8 images
+                        </span>
+                      </>
+                    )}
                     <input
                       className="sr-only"
                       name="images"
